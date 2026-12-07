@@ -1,14 +1,14 @@
 from abc import ABC, abstractmethod
 
 # OOP: Abstraction
-# Kelas dasar menetapkan kontrak umum setiap kamar.
+# Kamar menetapkan data dan operasi umum; tipe turunannya mengisi detail fasilitas masing-masing.
 # SOLID: SRP
-# Kelas ini mengelola data dan perilaku kamar.
+# Tanggung jawab kelas ini mengelola identitas, harga, status, dan operasi satu kamar.
 class Kamar(ABC):
     tipe = ""
 
     # OOP: Encapsulation
-    # Harga dan status dikelola melalui atribut privat.
+    # Harga divalidasi melalui properti, sedangkan status dibaca lewat properti dan diubah lewat metode khusus.
     def __init__(self, nomor_kamar, harga_per_bulan, status="tersedia"):
         self.nomor_kamar = nomor_kamar
         self.__status = status
@@ -42,40 +42,40 @@ class Kamar(ABC):
         pass
 
     # OOP: Polymorphism
-    # Fasilitas dipilih sesuai tipe objek kamar.
+    # info() memanggil fasilitas() tanpa memeriksa tipe; implementasi objek yang sesuai dipilih otomatis.
     def info(self):
         return (f"Kamar {self.nomor_kamar} ({self.tipe}) - Rp{self.harga_per_bulan:,}/bln"
                 f" | Status: {self.status} | Fasilitas: {', '.join(self.fasilitas())}")
 
 
 # OOP: Inheritance
-# Kamar reguler mewarisi perilaku kelas dasar.
+# KamarReguler mewarisi data dan operasi umum Kamar, lalu menentukan tipe serta fasilitasnya sendiri.
 # SOLID: LSP
-# Kelas ini memenuhi kontrak dasar Kamar.
+# KamarReguler memenuhi kontrak Kamar, sehingga bisa menggantikannya tanpa mengubah cara pemanggil menggunakannya.
 class KamarReguler(Kamar):
     tipe = "Reguler"
 
     # OOP: Polymorphism
-    # Implementasi ini menghasilkan fasilitas reguler.
+    # fasilitas() mengganti metode abstrak Kamar dan mengembalikan fasilitas khusus kamar reguler.
     def fasilitas(self):
         return ["Kasur", "Lemari", "Kipas angin"]
 
 
 # OOP: Inheritance
-# Kamar VIP mewarisi perilaku kelas dasar.
+# KamarVIP mewarisi data dan operasi umum Kamar, lalu menentukan tipe serta fasilitasnya sendiri.
 # SOLID: LSP
-# Kelas ini memenuhi kontrak dasar Kamar.
+# KamarVIP memenuhi kontrak Kamar, sehingga bisa menggantikannya tanpa mengubah cara pemanggil menggunakannya.
 class KamarVIP(Kamar):
     tipe = "VIP AC"
 
     # OOP: Polymorphism
-    # Implementasi ini menghasilkan fasilitas VIP.
+    # fasilitas() mengganti metode abstrak Kamar dan mengembalikan fasilitas khusus kamar VIP.
     def fasilitas(self):
         return ["Kasur", "Lemari", "AC", "Kamar mandi dalam"]
 
 
 # SOLID: OCP
-# Tipe baru ditambahkan melalui registri ini.
+# Tipe baru cukup dibuat sebagai kelas turunan dan didaftarkan di sini; pabrik tetap memakai registri.
 JENIS_KAMAR = {
     "Reguler": KamarReguler,
     "VIP AC": KamarVIP,

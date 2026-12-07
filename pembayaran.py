@@ -1,5 +1,5 @@
 # SOLID: SRP
-# Kelas ini memvalidasi dan mengecek pembayaran.
+# Kelas Pembayaran memvalidasi jumlah transaksi dan memeriksa apakah total pembayaran sudah melunasi biaya sewa.
 class Pembayaran:
     def __init__(self, sewa, jumlah, tanggal_bayar, id_pembayaran=None, total_dibayar=None):
         if not isinstance(jumlah, int) or jumlah <= 0:

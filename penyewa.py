@@ -1,5 +1,5 @@
 # SOLID: SRP
-# Kelas ini menyimpan data dan aksi penyewa.
+# Kelas Penyewa menyimpan identitas serta kontak, dan menyediakan operasi yang terkait dengan penyewa.
 class Penyewa:
     def __init__(self, id_penyewa, nama, no_telepon):
         self.id_penyewa = id_penyewa

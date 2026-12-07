@@ -48,6 +48,9 @@ def buat_tabel():
             tanggal_bayar TEXT NOT NULL
         )
     """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sewa_id_penyewa ON sewa(id_penyewa)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sewa_nomor_kamar ON sewa(nomor_kamar)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pembayaran_id_sewa ON pembayaran(id_sewa)")
 
     jumlah_kamar = conn.execute("SELECT COUNT(*) FROM kamar").fetchone()[0]
     if jumlah_kamar == 0:
@@ -186,9 +189,26 @@ def penyewa_punya_sewa(id_penyewa):
     conn.close()
     return jumlah > 0
 
+SEWA_SELECT = """
+    SELECT sewa.*,
+           penyewa.nama AS nama_penyewa,
+           penyewa.no_telepon AS telepon_penyewa,
+           kamar.tipe AS tipe_kamar,
+           kamar.harga_per_bulan AS harga_kamar,
+           kamar.status AS status_kamar
+    FROM sewa
+    JOIN penyewa ON penyewa.id_penyewa = sewa.id_penyewa
+    JOIN kamar ON kamar.nomor_kamar = sewa.nomor_kamar
+"""
+
 def buat_objek_sewa(row):
-    penyewa = cari_penyewa(row["id_penyewa"])
-    kamar = cari_kamar(row["nomor_kamar"])
+    penyewa = Penyewa(row["id_penyewa"], row["nama_penyewa"], row["telepon_penyewa"])
+    kamar = buat_kamar(
+        row["tipe_kamar"],
+        row["nomor_kamar"],
+        row["harga_kamar"],
+        row["status_kamar"]
+    )
     return Sewa(
         penyewa,
         kamar,
@@ -199,19 +219,33 @@ def buat_objek_sewa(row):
         row["harga_per_bulan"]
     )
 
-def ambil_semua_sewa():
+def _ambil_sewa(query, parameter=()):
     conn = koneksi()
-    rows = conn.execute("SELECT * FROM sewa ORDER BY id_sewa").fetchall()
+    rows = conn.execute(query, parameter).fetchall()
     conn.close()
-    return [buat_objek_sewa(r) for r in rows]
+    return [buat_objek_sewa(row) for row in rows]
+
+def ambil_semua_sewa():
+    return _ambil_sewa(SEWA_SELECT + " ORDER BY sewa.id_sewa DESC")
+
+def ambil_halaman_sewa(batas, offset):
+    return _ambil_sewa(
+        SEWA_SELECT + " ORDER BY sewa.id_sewa DESC LIMIT ? OFFSET ?",
+        (batas, offset)
+    )
+
+def ambil_sewa_aktif():
+    return _ambil_sewa(SEWA_SELECT + " WHERE sewa.aktif = 1 ORDER BY sewa.id_sewa DESC")
+
+def jumlah_sewa():
+    conn = koneksi()
+    jumlah = conn.execute("SELECT COUNT(*) FROM sewa").fetchone()[0]
+    conn.close()
+    return jumlah
 
 def cari_sewa(id_sewa):
-    conn = koneksi()
-    row = conn.execute("SELECT * FROM sewa WHERE id_sewa = ?", (id_sewa,)).fetchone()
-    conn.close()
-    if row is None:
-        return None
-    return buat_objek_sewa(row)
+    hasil = _ambil_sewa(SEWA_SELECT + " WHERE sewa.id_sewa = ?", (id_sewa,))
+    return hasil[0] if hasil else None
 
 def simpan_sewa(sewa):
     conn = koneksi()
@@ -242,28 +276,57 @@ def hapus_sewa(id_sewa):
     conn.commit()
     conn.close()
 
-def buat_objek_pembayaran(row):
-    sewa = cari_sewa(row["id_sewa"])
-    return Pembayaran(
-        sewa,
-        row["jumlah"],
-        row["tanggal_bayar"],
-        row["id_pembayaran"],
-        row["total_dibayar"]
-    )
+PEMBAYARAN_SELECT = """
+    SELECT pembayaran.*,
+           totals.total_dibayar AS total_dibayar
+    FROM pembayaran
+    JOIN (
+        SELECT id_sewa, SUM(jumlah) AS total_dibayar
+        FROM pembayaran
+        GROUP BY id_sewa
+    ) AS totals ON totals.id_sewa = pembayaran.id_sewa
+"""
+
+def buat_objek_pembayaran(row, sewa):
+    return Pembayaran(sewa, row["jumlah"], row["tanggal_bayar"], row["id_pembayaran"], row["total_dibayar"])
+
+def _ambil_pembayaran(query, parameter=()):
+    conn = koneksi()
+    rows = conn.execute(query, parameter).fetchall()
+    id_sewa = list(dict.fromkeys(row["id_sewa"] for row in rows))
+    if id_sewa:
+        parameter_sql = ", ".join("?" for _ in id_sewa)
+        sewa_rows = conn.execute(
+            SEWA_SELECT + " WHERE sewa.id_sewa IN (" + parameter_sql + ")",
+            id_sewa
+        ).fetchall()
+    else:
+        sewa_rows = []
+    conn.close()
+    sewa_by_id = {row["id_sewa"]: buat_objek_sewa(row) for row in sewa_rows}
+    return [buat_objek_pembayaran(row, sewa_by_id[row["id_sewa"]]) for row in rows]
 
 def ambil_semua_pembayaran():
+    return _ambil_pembayaran(PEMBAYARAN_SELECT + " ORDER BY pembayaran.id_pembayaran DESC")
+
+def ambil_halaman_pembayaran(batas, offset):
+    return _ambil_pembayaran(
+        PEMBAYARAN_SELECT + " ORDER BY pembayaran.id_pembayaran DESC LIMIT ? OFFSET ?",
+        (batas, offset)
+    )
+
+def jumlah_pembayaran():
     conn = koneksi()
-    rows = conn.execute("""
-        SELECT pembayaran.*,
-               (SELECT COALESCE(SUM(p2.jumlah), 0)
-                FROM pembayaran AS p2
-                WHERE p2.id_sewa = pembayaran.id_sewa) AS total_dibayar
-        FROM pembayaran
-        ORDER BY id_pembayaran
-    """).fetchall()
+    jumlah = conn.execute("SELECT COUNT(*) FROM pembayaran").fetchone()[0]
     conn.close()
-    return [buat_objek_pembayaran(r) for r in rows]
+    return jumlah
+
+def cari_pembayaran(id_pembayaran):
+    hasil = _ambil_pembayaran(
+        PEMBAYARAN_SELECT + " WHERE pembayaran.id_pembayaran = ?",
+        (id_pembayaran,)
+    )
+    return hasil[0] if hasil else None
 
 def total_pembayaran(id_sewa):
     conn = koneksi()
@@ -290,9 +353,9 @@ def hapus_pembayaran(id_pembayaran):
     conn.close()
 
 # OOP: Abstraction
-# ABC menetapkan kontrak operasi untuk repository.
+# ABC menetapkan operasi umum agar pemanggil tidak perlu mengetahui detail penyimpanan data.
 # SOLID: ISP
-# Interface dipisah menurut kemampuan yang dibutuhkan.
+# Kemampuan dipisah agar setiap repository hanya mewarisi operasi yang benar-benar diperlukannya.
 class BisaDibaca(ABC):
     @abstractmethod
     def ambil_semua(self):
@@ -334,9 +397,9 @@ class BisaHitungTotal(ABC):
 
 
 # OOP: Inheritance
-# Repository mewarisi kontrak interface terkait.
+# KamarRepo mewarisi interface untuk operasi baca, simpan, ubah, hapus, dan cek riwayat sewa.
 # SOLID: SRP
-# Repository ini khusus menangani data kamar.
+# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data kamar.
 class KamarRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
     def ambil_semua(self):
         return ambil_semua_kamar()
@@ -358,9 +421,9 @@ class KamarRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
 
 
 # OOP: Inheritance
-# Repository mewarisi kontrak interface terkait.
+# PenyewaRepo mewarisi interface untuk operasi data dan pengecekan riwayat penyewa.
 # SOLID: SRP
-# Repository ini khusus menangani data penyewa.
+# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data penyewa.
 class PenyewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
     def ambil_semua(self):
         return ambil_semua_penyewa()
@@ -382,12 +445,21 @@ class PenyewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa
 
 
 # OOP: Inheritance
-# Repository mewarisi kontrak interface terkait.
+# SewaRepo mewarisi interface untuk membaca, menyimpan, mengubah, dan menghapus data sewa.
 # SOLID: SRP
-# Repository ini khusus menangani data sewa.
+# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data sewa.
 class SewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus):
     def ambil_semua(self):
         return ambil_semua_sewa()
+
+    def ambil_halaman(self, batas, offset):
+        return ambil_halaman_sewa(batas, offset)
+
+    def ambil_aktif(self):
+        return ambil_sewa_aktif()
+
+    def jumlah(self):
+        return jumlah_sewa()
 
     def cari(self, id_sewa):
         return cari_sewa(id_sewa)
@@ -403,18 +475,21 @@ class SewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus):
 
 
 # OOP: Inheritance
-# Repository mewarisi kontrak interface terkait.
+# PembayaranRepo mewarisi interface untuk mengelola pembayaran dan menghitung totalnya.
 # SOLID: SRP
-# Repository ini khusus menangani data pembayaran.
+# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data pembayaran.
 class PembayaranRepo(BisaDibaca, BisaDisimpan, BisaDihapus, BisaHitungTotal):
     def ambil_semua(self):
         return ambil_semua_pembayaran()
 
+    def ambil_halaman(self, batas, offset):
+        return ambil_halaman_pembayaran(batas, offset)
+
+    def jumlah(self):
+        return jumlah_pembayaran()
+
     def cari(self, id_pembayaran):
-        for pembayaran in ambil_semua_pembayaran():
-            if pembayaran.id_pembayaran == id_pembayaran:
-                return pembayaran
-        return None
+        return cari_pembayaran(id_pembayaran)
 
     def simpan(self, pembayaran):
         simpan_pembayaran(pembayaran)

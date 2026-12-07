@@ -1,5 +1,5 @@
 # SOLID: SRP
-# Kelas ini mengatur aturan dan biaya sewa.
+# Kelas Sewa memvalidasi durasi, mengatur status penyewaan, dan menghitung total biaya.
 class Sewa:
     def __init__(self, penyewa, kamar, tanggal_mulai, durasi_bulan, aktif=False, id_sewa=None, harga_per_bulan=None):
         if not isinstance(durasi_bulan, int) or durasi_bulan <= 0:

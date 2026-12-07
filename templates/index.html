@@ -1,4 +1,18 @@
 {% extends "base.html" %}
+{% macro navigasi_halaman(halaman, total, url_sebelumnya, url_berikutnya, label) %}
+<nav class="navigasi-halaman" aria-label="{{ label }}">
+    <span>Halaman {{ halaman }} dari {{ total }}</span>
+    <div>
+        {% if url_sebelumnya %}
+        <a class="tombol tombol-kecil tombol-garis" href="{{ url_sebelumnya }}">Sebelumnya</a>
+        {% endif %}
+        {% if url_berikutnya %}
+        <a class="tombol tombol-kecil tombol-garis" href="{{ url_berikutnya }}">Berikutnya</a>
+        {% endif %}
+    </div>
+</nav>
+{% endmacro %}
+
 {% block konten %}
 <h1>Sistem Penyewaan Kos</h1>
 <p class="pengantar">Ikuti urutan: <strong>1</strong> Kamar, <strong>2</strong> Penyewa, <strong>3</strong> Sewa, <strong>4</strong> Pembayaran.</p>
@@ -177,6 +191,13 @@
             </tbody>
         </table>
     </div>
+    {{ navigasi_halaman(
+        halaman_sewa,
+        total_halaman_sewa,
+        url_for('index', sewa_page=halaman_sewa - 1, pembayaran_page=halaman_pembayaran) ~ '#sewa' if halaman_sewa > 1 else '',
+        url_for('index', sewa_page=halaman_sewa + 1, pembayaran_page=halaman_pembayaran) ~ '#sewa' if halaman_sewa < total_halaman_sewa else '',
+        'Navigasi riwayat sewa'
+    ) }}
 </section>
 
 <section id="pembayaran" class="kartu" aria-labelledby="judul-pembayaran">
@@ -233,5 +254,12 @@
             </tbody>
         </table>
     </div>
+    {{ navigasi_halaman(
+        halaman_pembayaran,
+        total_halaman_pembayaran,
+        url_for('index', sewa_page=halaman_sewa, pembayaran_page=halaman_pembayaran - 1) ~ '#pembayaran' if halaman_pembayaran > 1 else '',
+        url_for('index', sewa_page=halaman_sewa, pembayaran_page=halaman_pembayaran + 1) ~ '#pembayaran' if halaman_pembayaran < total_halaman_pembayaran else '',
+        'Navigasi riwayat pembayaran'
+    ) }}
 </section>
 {% endblock %}

@@ -10,28 +10,46 @@ app = Flask(__name__)
 
 database.buat_tabel()
 pesan_hasil = ""
+BATAS_RIWAYAT = 25
 
 # SOLID: DIP parsial
-# Route memakai repository, tetapi masih mengakses database langsung.
+# Sebagian route memakai repository, tetapi objek konkret dan akses database masih ditentukan langsung di sini.
 repo_kamar = KamarRepo()
 repo_penyewa = PenyewaRepo()
 repo_sewa = SewaRepo()
 repo_pembayaran = PembayaranRepo()
+
+def _siapkan_paginasi(total, halaman_diminta):
+    total_halaman = max(1, (total + BATAS_RIWAYAT - 1) // BATAS_RIWAYAT)
+    halaman = min(max(halaman_diminta, 1), total_halaman)
+    return halaman, total_halaman
 
 @app.route("/")
 def index():
     global pesan_hasil
     pesan = pesan_hasil
     pesan_hasil = ""
-    daftar_sewa = repo_sewa.ambil_semua()
+    total_sewa = repo_sewa.jumlah()
+    total_pembayaran = repo_pembayaran.jumlah()
+    halaman_sewa, total_halaman_sewa = _siapkan_paginasi(
+        total_sewa, request.args.get("sewa_page", 1, type=int)
+    )
+    halaman_pembayaran, total_halaman_pembayaran = _siapkan_paginasi(
+        total_pembayaran, request.args.get("pembayaran_page", 1, type=int)
+    )
+
     return render_template(
         "index.html",
         daftar_tipe=list(JENIS_KAMAR),  
         daftar_kamar=repo_kamar.ambil_semua(),
         daftar_penyewa=repo_penyewa.ambil_semua(),
-        daftar_sewa=daftar_sewa,
-        daftar_sewa_aktif=[sewa for sewa in daftar_sewa if sewa.aktif],
-        daftar_pembayaran=repo_pembayaran.ambil_semua(),
+        daftar_sewa=repo_sewa.ambil_halaman(BATAS_RIWAYAT, (halaman_sewa - 1) * BATAS_RIWAYAT),
+        daftar_sewa_aktif=repo_sewa.ambil_aktif(),
+        daftar_pembayaran=repo_pembayaran.ambil_halaman(BATAS_RIWAYAT, (halaman_pembayaran - 1) * BATAS_RIWAYAT),
+        halaman_sewa=halaman_sewa,
+        total_halaman_sewa=total_halaman_sewa,
+        halaman_pembayaran=halaman_pembayaran,
+        total_halaman_pembayaran=total_halaman_pembayaran,
         pesan=pesan
     )
 
