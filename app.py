@@ -13,7 +13,7 @@ pesan_hasil = ""
 BATAS_RIWAYAT = 25
 
 # SOLID: DIP parsial
-# Sebagian route memakai repository, tetapi objek konkret dan akses database masih ditentukan langsung di sini.
+# Route memakai repository, tetapi implementasi konkret dan inisialisasi database masih ditentukan di sini.
 repo_kamar = KamarRepo()
 repo_penyewa = PenyewaRepo()
 repo_sewa = SewaRepo()
@@ -163,8 +163,8 @@ def sewa_kamar():
         pesan_hasil = "Durasi sewa harus berupa angka bulat lebih dari 0."
         return redirect(url_for("index"))
 
-    penyewa_dipilih = database.cari_penyewa(id_penyewa)
-    kamar_ditemukan = database.cari_kamar(nomor_kamar)
+    penyewa_dipilih = repo_penyewa.cari(id_penyewa)
+    kamar_ditemukan = repo_kamar.cari(nomor_kamar)
 
     if not penyewa_dipilih:
         pesan_hasil = f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
@@ -181,8 +181,8 @@ def sewa_kamar():
         return redirect(url_for("index"))
 
     if sewa_baru.proses_sewa():
-        database.update_kamar(kamar_ditemukan)
-        database.simpan_sewa(sewa_baru)
+        repo_kamar.ubah(kamar_ditemukan)
+        repo_sewa.simpan(sewa_baru)
         pesan_hasil = f"{penyewa_dipilih.nama} berhasil menyewa Kamar {nomor_kamar}. Total: Rp{sewa_baru.hitung_total():,}"
     else:
         pesan_hasil = f"Maaf, Kamar {nomor_kamar} tidak tersedia."
@@ -231,7 +231,7 @@ def bayar_sewa():
 
     tanggal_bayar = request.form["tanggal_bayar"]
 
-    sewa_dipilih = database.cari_sewa(id_sewa)
+    sewa_dipilih = repo_sewa.cari(id_sewa)
 
     if not sewa_dipilih:
         pesan_hasil = "Data sewa tidak ditemukan."
@@ -247,8 +247,8 @@ def bayar_sewa():
         pesan_hasil = str(e)
         return redirect(url_for("index"))
 
-    database.simpan_pembayaran(pembayaran_baru)
-    pembayaran_baru.total_dibayar = database.total_pembayaran(id_sewa)
+    repo_pembayaran.simpan(pembayaran_baru)
+    pembayaran_baru.total_dibayar = repo_pembayaran.total_untuk_sewa(id_sewa)
     
     status = "Lunas" if pembayaran_baru.cek_lunas() else "Belum Lunas"
     pesan_hasil = f"Pembayaran {sewa_dipilih.penyewa.nama} sebesar Rp{jumlah:,} dicatat ({status})."
