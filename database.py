@@ -1,4 +1,5 @@
 import sqlite3
+from abc import ABC, abstractmethod
 from kamar import buat_kamar
 from penyewa import Penyewa
 from sewa import Sewa
@@ -262,3 +263,127 @@ def hapus_pembayaran(id_pembayaran):
     conn.execute("DELETE FROM pembayaran WHERE id_pembayaran = ?", (id_pembayaran,))
     conn.commit()
     conn.close()
+
+# [SOLID-ISP] Interface Segregation: satu kemampuan = satu interface kecil.
+# Kelas hanya mengambil kemampuan yang benar-benar ia butuhkan.
+# Contoh: PembayaranRepo tidak punya BisaDiubah karena pembayaran tidak pernah diedit.
+# [OOP-Abstraction] Kelas di bawah hanya "janji" (apa yang bisa dilakukan);
+# cara kerjanya ditulis oleh kelas yang mewarisinya.
+class BisaDibaca(ABC):
+    @abstractmethod
+    def ambil_semua(self):
+        """Semua data (list objek)."""
+
+    @abstractmethod
+    def cari(self, kunci):
+        """Satu objek berdasarkan kunci, atau None jika tidak ada."""
+
+
+class BisaDisimpan(ABC):
+    @abstractmethod
+    def simpan(self, objek):
+        """Menambah data baru."""
+
+
+class BisaDiubah(ABC):
+    @abstractmethod
+    def ubah(self, objek):
+        """Memperbarui data yang sudah ada."""
+
+
+class BisaDihapus(ABC):
+    @abstractmethod
+    def hapus(self, kunci):
+        """Menghapus data berdasarkan kunci."""
+
+
+class BisaCekSewa(ABC):
+    @abstractmethod
+    def punya_sewa(self, kunci):
+        """True jika data ini sudah punya riwayat sewa."""
+
+
+class BisaHitungTotal(ABC):
+    @abstractmethod
+    def total_untuk_sewa(self, id_sewa):
+        """Total uang yang sudah dibayar untuk satu sewa."""
+
+
+# [OOP-Inheritance] Repository mewarisi interface yang dibutuhkannya.
+# [SOLID-SRP] Satu repository = satu entitas. Isinya hanya meneruskan ke fungsi lama di atas.
+class KamarRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
+    def ambil_semua(self):
+        return ambil_semua_kamar()
+
+    def cari(self, nomor_kamar):
+        return cari_kamar(nomor_kamar)
+
+    def simpan(self, kamar):
+        return simpan_kamar(kamar)  # True jika berhasil, False jika nomor sudah ada
+
+    def ubah(self, kamar):
+        update_kamar(kamar)
+
+    def hapus(self, nomor_kamar):
+        hapus_kamar(nomor_kamar)
+
+    def punya_sewa(self, nomor_kamar):
+        return kamar_punya_sewa(nomor_kamar)
+
+
+class PenyewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
+    def ambil_semua(self):
+        return ambil_semua_penyewa()
+
+    def cari(self, id_penyewa):
+        return cari_penyewa(id_penyewa)
+
+    def simpan(self, penyewa):
+        return simpan_penyewa(penyewa)  # True jika berhasil, False jika ID sudah ada
+
+    def ubah(self, penyewa):
+        update_penyewa(penyewa)
+
+    def hapus(self, id_penyewa):
+        hapus_penyewa(id_penyewa)
+
+    def punya_sewa(self, id_penyewa):
+        return penyewa_punya_sewa(id_penyewa)
+
+
+class SewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus):
+    def ambil_semua(self):
+        return ambil_semua_sewa()
+
+    def cari(self, id_sewa):
+        return cari_sewa(id_sewa)
+
+    def simpan(self, sewa):
+        simpan_sewa(sewa)
+
+    def ubah(self, sewa):
+        update_status_sewa(sewa)
+
+    def hapus(self, id_sewa):
+        hapus_sewa(id_sewa)
+
+
+# [SOLID-ISP] Perhatikan: tidak ada BisaDiubah di sini.
+class PembayaranRepo(BisaDibaca, BisaDisimpan, BisaDihapus, BisaHitungTotal):
+    def ambil_semua(self):
+        return ambil_semua_pembayaran()
+
+    def cari(self, id_pembayaran):
+        for pembayaran in ambil_semua_pembayaran():
+            if pembayaran.id_pembayaran == id_pembayaran:
+                return pembayaran
+        return None
+
+    def simpan(self, pembayaran):
+        simpan_pembayaran(pembayaran)
+
+    def hapus(self, id_pembayaran):
+        hapus_pembayaran(id_pembayaran)
+
+    def total_untuk_sewa(self, id_sewa):
+        return total_pembayaran(id_sewa)
