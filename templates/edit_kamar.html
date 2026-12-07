@@ -15,7 +15,9 @@
             <input type="text" value="{{ kamar.nomor_kamar }}" disabled>
 
             <label>Tipe</label>
-            <input type="text" name="tipe" value="{{ kamar.tipe }}" required>
+            <select name="tipe" required>
+                {% for tipe in daftar_tipe %}<option {{ "selected" if tipe == kamar.tipe }}>{{ tipe }}</option>{% endfor %}
+            </select>
 
             <label>Harga / Bulan</label>
             <input type="number" name="harga_per_bulan" value="{{ kamar.harga_per_bulan }}" required>
