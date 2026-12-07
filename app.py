@@ -11,10 +11,8 @@ app = Flask(__name__)
 database.buat_tabel()
 pesan_hasil = ""
 
-# [SOLID-DIP] Dependency Inversion: route di bawah memakai repo_kamar, repo_sewa, dst.
-# lewat method umumnya (ambil_semua, cari, simpan, ...), TANPA tahu itu SQLite.
-# Inilah SATU-SATUNYA tempat yang memilih kelas konkret. Ingin ganti sumber data
-# (mis. MySQL)? Cukup ganti 4 baris ini, route tidak perlu diubah.
+# SOLID: DIP parsial
+# Route memakai repository, tetapi masih mengakses database langsung.
 repo_kamar = KamarRepo()
 repo_penyewa = PenyewaRepo()
 repo_sewa = SewaRepo()
@@ -37,7 +35,6 @@ def index():
         pesan=pesan
     )
 
-# KAMAR
 @app.route("/kamar", methods=["POST"])
 def tambah_kamar():
     global pesan_hasil
@@ -75,7 +72,8 @@ def edit_kamar(nomor_kamar):
         except ValueError as e:
             pesan_hasil = str(e)
         return redirect(url_for("index"))
-        return render_template("edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR))
+
+    return render_template("edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR))
 
 @app.route("/kamar/hapus/<nomor_kamar>", methods=["POST"])
 def hapus_kamar(nomor_kamar):
@@ -88,7 +86,6 @@ def hapus_kamar(nomor_kamar):
         pesan_hasil = f"Kamar {nomor_kamar} berhasil dihapus."
     return redirect(url_for("index"))
 
-# PENYEWA
 @app.route("/penyewa", methods=["POST"])
 def input_penyewa():
     global pesan_hasil
@@ -136,15 +133,12 @@ def hapus_penyewa(id_penyewa):
         pesan_hasil = f"Data penyewa {penyewa.nama} berhasil dihapus."
     return redirect(url_for("index"))
 
-# SEWA
 @app.route("/sewa", methods=["POST"])
 def sewa_kamar():
     global pesan_hasil
     id_penyewa = request.form["id_penyewa"]
     nomor_kamar = request.form["nomor_kamar"]
     tanggal_mulai = request.form["tanggal_mulai"]
-    # BERUBAH: route hanya mengubah teks menjadi angka (urusan HTTP).
-    # Aturan "durasi harus > 0" kini dijaga oleh kelas Sewa sendiri.
     try:
         durasi_bulan = int(request.form.get("durasi_bulan", ""))
     except (TypeError, ValueError):
@@ -162,15 +156,12 @@ def sewa_kamar():
         pesan_hasil = f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan."
         return redirect(url_for("index"))
 
-    # BERUBAH: baris penyewa_dipilih.sewa_kamar(...) dihapus (isinya hanya print),
-    # dan pembuatan Sewa dibungkus try agar aturan di dalam Sewa tampil sebagai pesan.
     try:
         sewa_baru = Sewa(penyewa_dipilih, kamar_ditemukan, tanggal_mulai, durasi_bulan)
     except ValueError as e:
         pesan_hasil = str(e)
         return redirect(url_for("index"))
 
-    # Abstraksi: objek Sewa menangani proses penyewaan.
     if sewa_baru.proses_sewa():
         database.update_kamar(kamar_ditemukan)
         database.simpan_sewa(sewa_baru)
@@ -210,7 +201,6 @@ def hapus_sewa(id_sewa):
         pesan_hasil = "Data sewa beserta pembayarannya berhasil dihapus."
     return redirect(url_for("index"))
 
-# PEMBAYARAN
 @app.route("/bayar", methods=["POST"])
 def bayar_sewa():
     global pesan_hasil

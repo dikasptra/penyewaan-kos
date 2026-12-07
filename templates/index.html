@@ -3,7 +3,6 @@
 <h1>Sistem Penyewaan Kos</h1>
 <p class="pengantar">Ikuti urutan: <strong>1</strong> Kamar, <strong>2</strong> Penyewa, <strong>3</strong> Sewa, <strong>4</strong> Pembayaran.</p>
 
-{# ================= 1. KAMAR ================= #}
 <section id="kamar" class="kartu" aria-labelledby="judul-kamar">
     <h2 id="judul-kamar">1. Kamar</h2>
 
@@ -36,7 +35,6 @@
             <tr>
                 <th scope="row">{{ k.nomor_kamar }}</th>
                 <td>{{ k.tipe }}</td>
-                {# Polimorfisme: fasilitas() menjawab berbeda untuk tiap tipe kamar #}
                 <td>{{ k.fasilitas()|join(", ") }}</td>
                 <td>Rp{{ "{:,}".format(k.harga_per_bulan) }}</td>
                 <td><span class="lencana lencana-{{ k.status }}">{{ "✔ Tersedia" if k.tersedia() else "● Disewa" }}</span></td>
@@ -58,7 +56,6 @@
     </div>
 </section>
 
-{# ================= 2. PENYEWA ================= #}
 <section id="penyewa" class="kartu" aria-labelledby="judul-penyewa">
     <h2 id="judul-penyewa">2. Penyewa</h2>
 
@@ -108,7 +105,6 @@
     </div>
 </section>
 
-{# ================= 3. SEWA ================= #}
 {% set kamar_kosong = daftar_kamar|selectattr("status", "equalto", "tersedia")|list %}
 <section id="sewa" class="kartu" aria-labelledby="judul-sewa">
     <h2 id="judul-sewa">3. Sewa</h2>
@@ -183,7 +179,6 @@
     </div>
 </section>
 
-{# ================= 4. PEMBAYARAN ================= #}
 <section id="pembayaran" class="kartu" aria-labelledby="judul-pembayaran">
     <h2 id="judul-pembayaran">4. Pembayaran</h2>
 

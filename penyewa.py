@@ -1,6 +1,5 @@
-# OOP: Penyewa adalah objek yang menyimpan data penyewa.
-# [SOLID-SRP] Kelas ini hanya mengurus data penyewa.
-# Mencetak pesan (print) bukan tugasnya, jadi dihapus. Pesan untuk pengguna dibuat di app.py.
+# SOLID: SRP
+# Kelas ini menyimpan data dan aksi penyewa.
 class Penyewa:
     def __init__(self, id_penyewa, nama, no_telepon):
         self.id_penyewa = id_penyewa

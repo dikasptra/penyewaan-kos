@@ -7,13 +7,11 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    {# Tautan lompat: untuk pengguna keyboard dan pembaca layar #}
     <a class="lewati" href="#konten">Lewati ke isi halaman</a>
 
     <header class="header">
         <div class="wadah header-isi">
             <a class="logo" href="{{ url_for('index') }}">Sistem Kos</a>
-            {# Menu utama: tautan ke tiap bagian di halaman utama, sama di semua halaman #}
             <nav aria-label="Menu utama">
                 <ul class="menu">
                     <li><a href="{{ url_for('index') }}#kamar">Kamar</a></li>
@@ -26,7 +24,6 @@
     </header>
 
     <main id="konten" class="wadah">
-        {# Pesan hasil aksi (dari variabel pesan di app.py). role="status" membuat pembaca layar membacakannya. #}
         {% if pesan %}
         <div class="pesan" role="status">{{ pesan }}</div>
         {% endif %}
@@ -35,7 +32,6 @@
     </main>
 
     <script>
-        // Mengisi kolom tanggal dengan hari ini agar pengguna tidak perlu memilih manual.
         document.querySelectorAll('input[type="date"]').forEach(function (kolom) {
             if (!kolom.value) kolom.valueAsDate = new Date();
         });
