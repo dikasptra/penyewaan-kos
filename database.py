@@ -1,5 +1,5 @@
 import sqlite3
-from kamar import Kamar
+from kamar import buat_kamar
 from penyewa import Penyewa
 from sewa import Sewa
 from pembayaran import Pembayaran
@@ -69,7 +69,7 @@ def buat_tabel():
 
 # KAMAR
 def buat_objek_kamar(row):
-    return Kamar(row["nomor_kamar"], row["tipe"], row["harga_per_bulan"], row["status"])
+    return buat_kamar(row["tipe"], row["nomor_kamar"], row["harga_per_bulan"], row["status"])
 
 def ambil_semua_kamar():
     conn = koneksi()
