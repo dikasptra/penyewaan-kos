@@ -143,16 +143,16 @@ def sewa_kamar():
     id_penyewa = request.form["id_penyewa"]
     nomor_kamar = request.form["nomor_kamar"]
     tanggal_mulai = request.form["tanggal_mulai"]
+    # BERUBAH: route hanya mengubah teks menjadi angka (urusan HTTP).
+    # Aturan "durasi harus > 0" kini dijaga oleh kelas Sewa sendiri.
     try:
         durasi_bulan = int(request.form.get("durasi_bulan", ""))
-        if durasi_bulan <= 0:
-            raise ValueError
     except (TypeError, ValueError):
         pesan_hasil = "Durasi sewa harus berupa angka bulat lebih dari 0."
         return redirect(url_for("index"))
 
-    penyewa_dipilih = repo_penyewa.cari(id_penyewa)
-    kamar_ditemukan = repo_kamar.cari(nomor_kamar)
+    penyewa_dipilih = database.cari_penyewa(id_penyewa)
+    kamar_ditemukan = database.cari_kamar(nomor_kamar)
 
     if not penyewa_dipilih:
         pesan_hasil = f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
@@ -162,12 +162,18 @@ def sewa_kamar():
         pesan_hasil = f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan."
         return redirect(url_for("index"))
 
-    penyewa_dipilih.sewa_kamar(kamar_ditemukan)
-    sewa_baru = Sewa(penyewa_dipilih, kamar_ditemukan, tanggal_mulai, durasi_bulan)
+    # BERUBAH: baris penyewa_dipilih.sewa_kamar(...) dihapus (isinya hanya print),
+    # dan pembuatan Sewa dibungkus try agar aturan di dalam Sewa tampil sebagai pesan.
+    try:
+        sewa_baru = Sewa(penyewa_dipilih, kamar_ditemukan, tanggal_mulai, durasi_bulan)
+    except ValueError as e:
+        pesan_hasil = str(e)
+        return redirect(url_for("index"))
 
+    # Abstraksi: objek Sewa menangani proses penyewaan.
     if sewa_baru.proses_sewa():
-        repo_kamar.ubah(kamar_ditemukan)
-        repo_sewa.simpan(sewa_baru)
+        database.update_kamar(kamar_ditemukan)
+        database.simpan_sewa(sewa_baru)
         pesan_hasil = f"{penyewa_dipilih.nama} berhasil menyewa Kamar {nomor_kamar}. Total: Rp{sewa_baru.hitung_total():,}"
     else:
         pesan_hasil = f"Maaf, Kamar {nomor_kamar} tidak tersedia."
@@ -215,13 +221,9 @@ def bayar_sewa():
         pesan_hasil = "ID sewa dan jumlah pembayaran harus berupa angka yang valid."
         return redirect(url_for("index"))
 
-    if jumlah <= 0:
-        pesan_hasil = "Jumlah pembayaran harus lebih dari 0."
-        return redirect(url_for("index"))
-
     tanggal_bayar = request.form["tanggal_bayar"]
 
-    sewa_dipilih = repo_sewa.cari(id_sewa)
+    sewa_dipilih = database.cari_sewa(id_sewa)
 
     if not sewa_dipilih:
         pesan_hasil = "Data sewa tidak ditemukan."
@@ -237,10 +239,9 @@ def bayar_sewa():
         pesan_hasil = str(e)
         return redirect(url_for("index"))
 
-    repo_pembayaran.simpan(pembayaran_baru)
-    pembayaran_baru.total_dibayar = repo_penyewa.punya_sewa(id_sewa)
-    pembayaran_baru.catat_pembayaran()
-
+    database.simpan_pembayaran(pembayaran_baru)
+    pembayaran_baru.total_dibayar = database.total_pembayaran(id_sewa)
+    
     status = "Lunas" if pembayaran_baru.cek_lunas() else "Belum Lunas"
     pesan_hasil = f"Pembayaran {sewa_dipilih.penyewa.nama} sebesar Rp{jumlah:,} dicatat ({status})."
     return redirect(url_for("index"))

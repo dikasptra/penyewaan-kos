@@ -1,3 +1,6 @@
+# OOP: Pembayaran menyimpan data dan mengecek pelunasan.
+# [SOLID-SRP] Hanya data dan aturan pembayaran. Method catat_pembayaran() yang
+# mencetak pesan dihapus, karena pesan untuk pengguna dibuat di app.py.
 class Pembayaran:
     def __init__(self, sewa, jumlah, tanggal_bayar, id_pembayaran=None, total_dibayar=None):
         if not isinstance(jumlah, int) or jumlah <= 0:
@@ -9,9 +12,6 @@ class Pembayaran:
         self.tanggal_bayar = tanggal_bayar
         self.total_dibayar = jumlah if total_dibayar is None else total_dibayar
 
-    def catat_pembayaran(self):
-        status = "Lunas" if self.cek_lunas() else "Belum Lunas"
-        print(f"-> Hasil: Pembayaran Rp{self.jumlah:,} pada {self.tanggal_bayar} berhasil dicatat | Status: {status}")
-
     def cek_lunas(self):
+        # [OOP-Abstraction] Pemakai cukup memanggil cek_lunas(), rumusnya disembunyikan di sini.
         return self.total_dibayar >= self.sewa.hitung_total()
