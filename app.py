@@ -1,5 +1,5 @@
 from flask import Flask, render_template, request, redirect, url_for
-from kamar import Kamar
+from kamar import buat_kamar, JENIS_KAMAR
 from penyewa import Penyewa
 from sewa import Sewa
 from pembayaran import Pembayaran
@@ -18,6 +18,7 @@ def index():
     daftar_sewa = database.ambil_semua_sewa()
     return render_template(
         "index.html",
+        daftar_tipe=list(JENIS_KAMAR),  
         daftar_kamar=database.ambil_semua_kamar(),
         daftar_penyewa=database.ambil_semua_penyewa(),
         daftar_sewa=daftar_sewa,
@@ -35,7 +36,7 @@ def tambah_kamar():
 
     try:
         harga = int(request.form["harga_per_bulan"])
-        kamar_baru = Kamar(nomor_kamar, tipe, harga)
+        kamar_baru = buat_kamar(tipe, nomor_kamar, harga)
     except ValueError as e:
         pesan_hasil = str(e)
         return redirect(url_for("index"))
@@ -57,15 +58,14 @@ def edit_kamar(nomor_kamar):
 
     if request.method == "POST":
         try:
-            kamar.tipe = request.form["tipe"]
-            kamar.harga_per_bulan = int(request.form["harga_per_bulan"])
-            database.update_kamar(kamar)
+            harga = int(request.form["harga_per_bulan"])
+            kamar_baru = buat_kamar(request.form["tipe"], nomor_kamar, harga, kamar.status)
+            database.update_kamar(kamar_baru)
             pesan_hasil = f"Data Kamar {nomor_kamar} berhasil diubah."
         except ValueError as e:
             pesan_hasil = str(e)
         return redirect(url_for("index"))
-
-    return render_template("edit_kamar.html", kamar=kamar)
+        return render_template("edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR))
 
 @app.route("/kamar/hapus/<nomor_kamar>", methods=["POST"])
 def hapus_kamar(nomor_kamar):
