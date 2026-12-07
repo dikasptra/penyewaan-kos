@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    {# Tautan lompat untuk pengguna keyboard dan pembaca layar #}
     <a class="lewati" href="#konten">Lewati ke isi halaman</a>
 
     <header class="header">
@@ -14,16 +15,16 @@
             <a class="logo" href="{{ url_for('index') }}">Sistem Kos</a>
             <nav aria-label="Menu utama">
                 <ul class="menu">
-                    <li><a href="{{ url_for('index') }}#kamar">Kamar</a></li>
-                    <li><a href="{{ url_for('index') }}#penyewa">Penyewa</a></li>
-                    <li><a href="{{ url_for('index') }}#sewa">Sewa</a></li>
-                    <li><a href="{{ url_for('index') }}#pembayaran">Pembayaran</a></li>
+                    {% for id_bagian, nama in [('kamar', 'Kamar'), ('penyewa', 'Penyewa'), ('sewa', 'Sewa'), ('pembayaran', 'Pembayaran')] %}
+                    <li><a href="{{ url_for('index') }}#{{ id_bagian }}">{{ nama }}</a></li>
+                    {% endfor %}
                 </ul>
             </nav>
         </div>
     </header>
 
     <main id="konten" class="wadah">
+        {# Pesan hasil aksi dari app.py. role="status" membuat pembaca layar membacakannya. #}
         {% if pesan %}
         <div class="pesan" role="status">{{ pesan }}</div>
         {% endif %}
@@ -32,6 +33,7 @@
     </main>
 
     <script>
+        // Mengisi kolom tanggal dengan hari ini agar pengguna tidak perlu memilih manual.
         document.querySelectorAll('input[type="date"]').forEach(function (kolom) {
             if (!kolom.value) kolom.valueAsDate = new Date();
         });
