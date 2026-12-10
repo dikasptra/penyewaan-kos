@@ -9,7 +9,12 @@ class Pembayaran:
         self.sewa = sewa
         self.jumlah = jumlah
         self.tanggal_bayar = tanggal_bayar
-        self.total_dibayar = jumlah if total_dibayar is None else total_dibayar
+        self._total_dibayar = jumlah if total_dibayar is None else total_dibayar
 
-    def cek_lunas(self):
-        return self.total_dibayar >= self.sewa.hitung_total()
+    @property
+    def total_dibayar(self):
+        return self._total_dibayar
+
+    def cek_lunas(self, total_dibayar=None):
+        total = self._total_dibayar if total_dibayar is None else total_dibayar
+        return total >= self.sewa.hitung_total()

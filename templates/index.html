@@ -39,7 +39,7 @@
     <form action="/kamar" method="post" class="form-grid">
         <div class="bidang">
             <label for="nomor_kamar">Nomor kamar</label>
-            <input id="nomor_kamar" type="text" name="nomor_kamar" required autocomplete="off">
+            <input id="nomor_kamar" type="text" name="nomor_kamar" pattern="[0-9]+" title="Nomor kamar harus berupa angka." inputmode="numeric" required autocomplete="off">
         </div>
         <div class="bidang">
             <label for="tipe">Tipe kamar</label>
@@ -93,16 +93,16 @@
     <form action="/penyewa" method="post" class="form-grid">
         <div class="bidang">
             <label for="id_penyewa">ID penyewa</label>
-            <input id="id_penyewa" type="text" name="id_penyewa" required autocomplete="off">
+            <input id="id_penyewa" type="text" name="id_penyewa" pattern="P[0-9]+" title="ID penyewa harus diawali huruf P dan diikuti angka." required autocomplete="off">
             <small>Kode unik, contoh: P001</small>
         </div>
         <div class="bidang">
             <label for="nama">Nama lengkap</label>
-            <input id="nama" type="text" name="nama" required autocomplete="name">
+            <input id="nama" type="text" name="nama" pattern="[^0-9]*" title="Nama wajib diisi dan tidak boleh mengandung angka." required autocomplete="name">
         </div>
         <div class="bidang">
             <label for="no_telepon">No. telepon</label>
-            <input id="no_telepon" type="tel" name="no_telepon" inputmode="tel" required autocomplete="tel">
+            <input id="no_telepon" type="tel" name="no_telepon" pattern="\+62[0-9]+" title="Nomor telepon harus diawali +62 dan diikuti angka." inputmode="tel" required autocomplete="tel">
         </div>
         <button type="submit" class="tombol">Simpan penyewa</button>
     </form>

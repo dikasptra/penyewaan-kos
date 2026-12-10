@@ -10,20 +10,26 @@ class Sewa:
         self.kamar = kamar
         self.tanggal_mulai = tanggal_mulai
         self.durasi_bulan = durasi_bulan
-        self.aktif = aktif
+        self._aktif = bool(aktif)
         self.harga_per_bulan = kamar.harga_per_bulan if harga_per_bulan is None else harga_per_bulan
+
+    @property
+    def aktif(self):
+        return self._aktif
 
     def proses_sewa(self):
         if not self.kamar.tersedia():
             return False
 
         self.kamar.sewakan()
-        self.aktif = True
+        self._aktif = True
         return True
 
     def hitung_total(self):
         return self.harga_per_bulan * self.durasi_bulan
 
     def proses_pengakhiran(self):
+        if not self._aktif:
+            raise ValueError("Sewa ini sudah selesai.")
         self.kamar.kosongkan()
-        self.aktif = False
+        self._aktif = False

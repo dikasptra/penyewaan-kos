@@ -1,5 +1,4 @@
 import sqlite3
-from abc import ABC, abstractmethod
 from kamar import buat_kamar
 from penyewa import Penyewa
 from sewa import Sewa
@@ -119,17 +118,28 @@ def simpan_kamar(kamar):
 def update_kamar(kamar):
     conn = koneksi()
     conn.execute(
-        "UPDATE kamar SET tipe = ?, harga_per_bulan = ?, status = ? WHERE nomor_kamar = ?",
-        (kamar.tipe, kamar.harga_per_bulan, kamar.status, kamar.nomor_kamar)
+        "UPDATE kamar SET tipe = ?, harga_per_bulan = ? WHERE nomor_kamar = ?",
+        (kamar.tipe, kamar.harga_per_bulan, kamar.nomor_kamar)
     )
     conn.commit()
     conn.close()
 
 def hapus_kamar(nomor_kamar):
     conn = koneksi()
-    conn.execute("DELETE FROM kamar WHERE nomor_kamar = ?", (nomor_kamar,))
+    cursor = conn.execute(
+        """
+        DELETE FROM kamar
+        WHERE nomor_kamar = ?
+          AND NOT EXISTS (
+              SELECT 1 FROM sewa
+              WHERE sewa.nomor_kamar = kamar.nomor_kamar
+          )
+        """,
+        (nomor_kamar,),
+    )
     conn.commit()
     conn.close()
+    return cursor.rowcount > 0
 
 def kamar_punya_sewa(nomor_kamar):
     conn = koneksi()
@@ -179,9 +189,20 @@ def update_penyewa(penyewa):
 
 def hapus_penyewa(id_penyewa):
     conn = koneksi()
-    conn.execute("DELETE FROM penyewa WHERE id_penyewa = ?", (id_penyewa,))
+    cursor = conn.execute(
+        """
+        DELETE FROM penyewa
+        WHERE id_penyewa = ?
+          AND NOT EXISTS (
+              SELECT 1 FROM sewa
+              WHERE sewa.id_penyewa = penyewa.id_penyewa
+          )
+        """,
+        (id_penyewa,),
+    )
     conn.commit()
     conn.close()
+    return cursor.rowcount > 0
 
 def penyewa_punya_sewa(id_penyewa):
     conn = koneksi()
@@ -249,32 +270,107 @@ def cari_sewa(id_sewa):
 
 def simpan_sewa(sewa):
     conn = koneksi()
-    conn.execute(
-        "INSERT INTO sewa (id_penyewa, nomor_kamar, tanggal_mulai, durasi_bulan, aktif, harga_per_bulan) VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            sewa.penyewa.id_penyewa,
-            sewa.kamar.nomor_kamar,
-            sewa.tanggal_mulai,
-            sewa.durasi_bulan,
-            1 if sewa.aktif else 0,
-            sewa.harga_per_bulan
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        kamar_cursor = conn.execute(
+            """
+            UPDATE kamar
+            SET status = 'disewa'
+            WHERE nomor_kamar = ?
+              AND status = 'tersedia'
+              AND EXISTS (
+                  SELECT 1 FROM penyewa
+                  WHERE penyewa.id_penyewa = ?
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM sewa
+                  WHERE sewa.nomor_kamar = kamar.nomor_kamar
+                    AND sewa.aktif = 1
+              )
+            """,
+            (sewa.kamar.nomor_kamar, sewa.penyewa.id_penyewa),
         )
-    )
-    conn.commit()
-    conn.close()
+        if kamar_cursor.rowcount != 1:
+            conn.rollback()
+            return False
+
+        cursor = conn.execute(
+            """
+            INSERT INTO sewa (
+                id_penyewa, nomor_kamar, tanggal_mulai, durasi_bulan, aktif,
+                harga_per_bulan
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sewa.penyewa.id_penyewa,
+                sewa.kamar.nomor_kamar,
+                sewa.tanggal_mulai,
+                sewa.durasi_bulan,
+                1 if sewa.aktif else 0,
+                sewa.harga_per_bulan,
+            ),
+        )
+        sewa.id_sewa = cursor.lastrowid
+        conn.commit()
+        return True
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def update_status_sewa(sewa):
     conn = koneksi()
-    conn.execute("UPDATE sewa SET aktif = ? WHERE id_sewa = ?", (1 if sewa.aktif else 0, sewa.id_sewa))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE sewa SET aktif = 0 WHERE id_sewa = ? AND aktif = 1",
+            (sewa.id_sewa,),
+        )
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute(
+            """
+            UPDATE kamar
+            SET status = CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM sewa
+                    WHERE sewa.nomor_kamar = kamar.nomor_kamar
+                      AND sewa.aktif = 1
+                ) THEN 'disewa'
+                ELSE 'tersedia'
+            END
+            WHERE nomor_kamar = ?
+            """,
+            (sewa.kamar.nomor_kamar,),
+        )
+        conn.commit()
+        return True
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def hapus_sewa(id_sewa):
     conn = koneksi()
-    conn.execute("DELETE FROM pembayaran WHERE id_sewa = ?", (id_sewa,))
-    conn.execute("DELETE FROM sewa WHERE id_sewa = ?", (id_sewa,))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM pembayaran WHERE id_sewa = ?", (id_sewa,))
+        cursor = conn.execute(
+            "DELETE FROM sewa WHERE id_sewa = ? AND aktif = 0", (id_sewa,)
+        )
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 PEMBAYARAN_SELECT = """
     SELECT pembayaran.*,
@@ -337,70 +433,60 @@ def total_pembayaran(id_sewa):
     conn.close()
     return total
 
-def simpan_pembayaran(pembayaran):
+def simpan_pembayaran_jika_tagihan_cukup(pembayaran):
     conn = koneksi()
-    conn.execute(
-        "INSERT INTO pembayaran (id_sewa, jumlah, tanggal_bayar) VALUES (?, ?, ?)",
-        (pembayaran.sewa.id_sewa, pembayaran.jumlah, pembayaran.tanggal_bayar)
-    )
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        sewa_row = conn.execute(
+            """
+            SELECT aktif, harga_per_bulan * durasi_bulan AS total_tagihan
+            FROM sewa
+            WHERE id_sewa = ?
+            """,
+            (pembayaran.sewa.id_sewa,),
+        ).fetchone()
+        if sewa_row is None or not sewa_row["aktif"]:
+            conn.rollback()
+            return None
+
+        total_sebelumnya = conn.execute(
+            "SELECT COALESCE(SUM(jumlah), 0) FROM pembayaran WHERE id_sewa = ?",
+            (pembayaran.sewa.id_sewa,),
+        ).fetchone()[0]
+        total_baru = total_sebelumnya + pembayaran.jumlah
+        if total_baru > sewa_row["total_tagihan"]:
+            conn.rollback()
+            return None
+
+        conn.execute(
+            """
+            INSERT INTO pembayaran (id_sewa, jumlah, tanggal_bayar)
+            VALUES (?, ?, ?)
+            """,
+            (
+                pembayaran.sewa.id_sewa,
+                pembayaran.jumlah,
+                pembayaran.tanggal_bayar,
+            ),
+        )
+        conn.commit()
+        return total_baru
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def hapus_pembayaran(id_pembayaran):
     conn = koneksi()
-    conn.execute("DELETE FROM pembayaran WHERE id_pembayaran = ?", (id_pembayaran,))
+    cursor = conn.execute(
+        "DELETE FROM pembayaran WHERE id_pembayaran = ?", (id_pembayaran,)
+    )
     conn.commit()
     conn.close()
+    return cursor.rowcount > 0
 
-# OOP: Abstraction
-# ABC menetapkan operasi umum agar pemanggil tidak perlu mengetahui detail penyimpanan data.
-# SOLID: ISP
-# Kemampuan dipisah agar setiap repository hanya mewarisi operasi yang benar-benar diperlukannya.
-class BisaDibaca(ABC):
-    @abstractmethod
-    def ambil_semua(self):
-        pass
-
-    @abstractmethod
-    def cari(self, kunci):
-        pass
-
-
-class BisaDisimpan(ABC):
-    @abstractmethod
-    def simpan(self, objek):
-        pass
-
-
-class BisaDiubah(ABC):
-    @abstractmethod
-    def ubah(self, objek):
-        pass
-
-
-class BisaDihapus(ABC):
-    @abstractmethod
-    def hapus(self, kunci):
-        pass
-
-
-class BisaCekSewa(ABC):
-    @abstractmethod
-    def punya_sewa(self, kunci):
-        pass
-
-
-class BisaHitungTotal(ABC):
-    @abstractmethod
-    def total_untuk_sewa(self, id_sewa):
-        pass
-
-
-# OOP: Inheritance
-# KamarRepo mewarisi interface untuk operasi baca, simpan, ubah, hapus, dan cek riwayat sewa.
-# SOLID: SRP
-# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data kamar.
-class KamarRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
+class KamarRepo:
     def ambil_semua(self):
         return ambil_semua_kamar()
 
@@ -414,17 +500,13 @@ class KamarRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
         update_kamar(kamar)
 
     def hapus(self, nomor_kamar):
-        hapus_kamar(nomor_kamar)
+        return hapus_kamar(nomor_kamar)
 
     def punya_sewa(self, nomor_kamar):
         return kamar_punya_sewa(nomor_kamar)
 
 
-# OOP: Inheritance
-# PenyewaRepo mewarisi interface untuk operasi data dan pengecekan riwayat penyewa.
-# SOLID: SRP
-# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data penyewa.
-class PenyewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa):
+class PenyewaRepo:
     def ambil_semua(self):
         return ambil_semua_penyewa()
 
@@ -438,17 +520,13 @@ class PenyewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus, BisaCekSewa
         update_penyewa(penyewa)
 
     def hapus(self, id_penyewa):
-        hapus_penyewa(id_penyewa)
+        return hapus_penyewa(id_penyewa)
 
     def punya_sewa(self, id_penyewa):
         return penyewa_punya_sewa(id_penyewa)
 
 
-# OOP: Inheritance
-# SewaRepo mewarisi interface untuk membaca, menyimpan, mengubah, dan menghapus data sewa.
-# SOLID: SRP
-# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data sewa.
-class SewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus):
+class SewaRepo:
     def ambil_semua(self):
         return ambil_semua_sewa()
 
@@ -465,20 +543,16 @@ class SewaRepo(BisaDibaca, BisaDisimpan, BisaDiubah, BisaDihapus):
         return cari_sewa(id_sewa)
 
     def simpan(self, sewa):
-        simpan_sewa(sewa)
+        return simpan_sewa(sewa)
 
-    def ubah(self, sewa):
-        update_status_sewa(sewa)
+    def akhiri(self, sewa):
+        return update_status_sewa(sewa)
 
     def hapus(self, id_sewa):
-        hapus_sewa(id_sewa)
+        return hapus_sewa(id_sewa)
 
 
-# OOP: Inheritance
-# PembayaranRepo mewarisi interface untuk mengelola pembayaran dan menghitung totalnya.
-# SOLID: SRP
-# Repository ini mengelompokkan operasi penyimpanan yang khusus menangani data pembayaran.
-class PembayaranRepo(BisaDibaca, BisaDisimpan, BisaDihapus, BisaHitungTotal):
+class PembayaranRepo:
     def ambil_semua(self):
         return ambil_semua_pembayaran()
 
@@ -491,11 +565,11 @@ class PembayaranRepo(BisaDibaca, BisaDisimpan, BisaDihapus, BisaHitungTotal):
     def cari(self, id_pembayaran):
         return cari_pembayaran(id_pembayaran)
 
-    def simpan(self, pembayaran):
-        simpan_pembayaran(pembayaran)
+    def simpan_jika_tagihan_cukup(self, pembayaran):
+        return simpan_pembayaran_jika_tagihan_cukup(pembayaran)
 
     def hapus(self, id_pembayaran):
-        hapus_pembayaran(id_pembayaran)
+        return hapus_pembayaran(id_pembayaran)
 
     def total_untuk_sewa(self, id_sewa):
         return total_pembayaran(id_sewa)

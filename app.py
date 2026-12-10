@@ -1,36 +1,122 @@
-from flask import Flask, render_template, request, redirect, url_for
-from kamar import buat_kamar, JENIS_KAMAR
-from penyewa import Penyewa
-from sewa import Sewa
-from pembayaran import Pembayaran
+import os
+import secrets
+from threading import Lock
+from typing import Optional
+from flask import (
+    Flask,
+    current_app,
+    flash,
+    get_flashed_messages,
+    render_template,
+    request,
+    redirect,
+    url_for,
+)
+from kamar import JENIS_KAMAR
 import database
 from database import KamarRepo, PenyewaRepo, SewaRepo, PembayaranRepo
+from repositories import RepositoryBundle
+from services import AturanBisnisError, buat_services
 
-app = Flask(__name__)
 
-database.buat_tabel()
-pesan_hasil = ""
 BATAS_RIWAYAT = 25
+_DATABASE_INIT_LOCK = Lock()
 
-# SOLID: DIP parsial
-# Route memakai repository, tetapi implementasi konkret dan inisialisasi database masih ditentukan di sini.
-repo_kamar = KamarRepo()
-repo_penyewa = PenyewaRepo()
-repo_sewa = SewaRepo()
-repo_pembayaran = PembayaranRepo()
+
+def _repositories() -> RepositoryBundle:
+    return current_app.extensions["kos_repositories"]
+
+
+def _services():
+    return current_app.extensions["kos_services"]
+
+
+def _beri_pesan(pesan: str) -> None:
+    flash(pesan)
+
+
+def create_app(repositories: Optional[RepositoryBundle] = None) -> Flask:
+    application = Flask(__name__)
+    application.config["SECRET_KEY"] = os.environ.get(
+        "FLASK_SECRET_KEY", secrets.token_hex(32)
+    )
+
+    perlu_inisialisasi_database = repositories is None
+    if repositories is None:
+        repositories = RepositoryBundle(
+            KamarRepo(),
+            PenyewaRepo(),
+            SewaRepo(),
+            PembayaranRepo(),
+        )
+
+    application.extensions["kos_repositories"] = repositories
+    application.extensions["kos_services"] = buat_services(repositories)
+    application.extensions["kos_database_needs_init"] = perlu_inisialisasi_database
+
+    @application.before_request
+    def _inisialisasi_database_jika_diperlukan():
+        if not application.extensions["kos_database_needs_init"]:
+            return
+        with _DATABASE_INIT_LOCK:
+            if application.extensions["kos_database_needs_init"]:
+                database.buat_tabel()
+                application.extensions["kos_database_needs_init"] = False
+
+    application.add_url_rule("/", "index", index)
+    application.add_url_rule("/kamar", "tambah_kamar", tambah_kamar, methods=["POST"])
+    application.add_url_rule(
+        "/kamar/edit/<nomor_kamar>",
+        "edit_kamar",
+        edit_kamar,
+        methods=["GET", "POST"],
+    )
+    application.add_url_rule(
+        "/kamar/hapus/<nomor_kamar>",
+        "hapus_kamar",
+        hapus_kamar,
+        methods=["POST"],
+    )
+    application.add_url_rule("/penyewa", "input_penyewa", input_penyewa, methods=["POST"])
+    application.add_url_rule(
+        "/penyewa/edit/<id_penyewa>",
+        "edit_penyewa",
+        edit_penyewa,
+        methods=["GET", "POST"],
+    )
+    application.add_url_rule(
+        "/penyewa/hapus/<id_penyewa>",
+        "hapus_penyewa",
+        hapus_penyewa,
+        methods=["POST"],
+    )
+    application.add_url_rule("/sewa", "sewa_kamar", sewa_kamar, methods=["POST"])
+    application.add_url_rule(
+        "/checkout/<int:id_sewa>", "checkout", checkout, methods=["POST"]
+    )
+    application.add_url_rule(
+        "/sewa/hapus/<int:id_sewa>", "hapus_sewa", hapus_sewa, methods=["POST"]
+    )
+    application.add_url_rule("/bayar", "bayar_sewa", bayar_sewa, methods=["POST"])
+    application.add_url_rule(
+        "/pembayaran/hapus/<int:id_pembayaran>",
+        "hapus_pembayaran",
+        hapus_pembayaran,
+        methods=["POST"],
+    )
+    return application
+
 
 def _siapkan_paginasi(total, halaman_diminta):
     total_halaman = max(1, (total + BATAS_RIWAYAT - 1) // BATAS_RIWAYAT)
     halaman = min(max(halaman_diminta, 1), total_halaman)
     return halaman, total_halaman
 
-@app.route("/")
 def index():
-    global pesan_hasil
-    pesan = pesan_hasil
-    pesan_hasil = ""
-    total_sewa = repo_sewa.jumlah()
-    total_pembayaran = repo_pembayaran.jumlah()
+    pesan = next(iter(get_flashed_messages()), "")
+    repositories = _repositories()
+    total_sewa = repositories.sewa.jumlah()
+    total_pembayaran = repositories.pembayaran.jumlah()
     halaman_sewa, total_halaman_sewa = _siapkan_paginasi(
         total_sewa, request.args.get("sewa_page", 1, type=int)
     )
@@ -41,11 +127,11 @@ def index():
     return render_template(
         "index.html",
         daftar_tipe=list(JENIS_KAMAR),  
-        daftar_kamar=repo_kamar.ambil_semua(),
-        daftar_penyewa=repo_penyewa.ambil_semua(),
-        daftar_sewa=repo_sewa.ambil_halaman(BATAS_RIWAYAT, (halaman_sewa - 1) * BATAS_RIWAYAT),
-        daftar_sewa_aktif=repo_sewa.ambil_aktif(),
-        daftar_pembayaran=repo_pembayaran.ambil_halaman(BATAS_RIWAYAT, (halaman_pembayaran - 1) * BATAS_RIWAYAT),
+        daftar_kamar=repositories.kamar.ambil_semua(),
+        daftar_penyewa=repositories.penyewa.ambil_semua(),
+        daftar_sewa=repositories.sewa.ambil_halaman(BATAS_RIWAYAT, (halaman_sewa - 1) * BATAS_RIWAYAT),
+        daftar_sewa_aktif=repositories.sewa.ambil_aktif(),
+        daftar_pembayaran=repositories.pembayaran.ambil_halaman(BATAS_RIWAYAT, (halaman_pembayaran - 1) * BATAS_RIWAYAT),
         halaman_sewa=halaman_sewa,
         total_halaman_sewa=total_halaman_sewa,
         halaman_pembayaran=halaman_pembayaran,
@@ -53,213 +139,152 @@ def index():
         pesan=pesan
     )
 
-@app.route("/kamar", methods=["POST"])
 def tambah_kamar():
-    global pesan_hasil
-    nomor_kamar = request.form["nomor_kamar"]
-    tipe = request.form["tipe"]
-
     try:
-        harga = int(request.form["harga_per_bulan"])
-        kamar_baru = buat_kamar(tipe, nomor_kamar, harga)
-    except ValueError as e:
-        pesan_hasil = str(e)
-        return redirect(url_for("index"))
-
-    if repo_kamar.simpan(kamar_baru):
-        pesan_hasil = f"Kamar {nomor_kamar} berhasil ditambahkan."
+        kamar = _services().kamar.tambah(
+            request.form.get("nomor_kamar", ""),
+            request.form.get("tipe", ""),
+            request.form.get("harga_per_bulan", ""),
+        )
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     else:
-        pesan_hasil = f"Nomor kamar {nomor_kamar} sudah ada."
+        _beri_pesan(f"Kamar {kamar.nomor_kamar} berhasil ditambahkan.")
     return redirect(url_for("index"))
 
-@app.route("/kamar/edit/<nomor_kamar>", methods=["GET", "POST"])
 def edit_kamar(nomor_kamar):
-    global pesan_hasil
-    kamar = repo_kamar.cari(nomor_kamar)
-
-    if not kamar:
-        pesan_hasil = f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan."
-        return redirect(url_for("index"))
-
+    repositories = _repositories()
     if request.method == "POST":
         try:
-            harga = int(request.form["harga_per_bulan"])
-            kamar_baru = buat_kamar(request.form["tipe"], nomor_kamar, harga, kamar.status)
-            repo_kamar.ubah(kamar_baru)
-            pesan_hasil = f"Data Kamar {nomor_kamar} berhasil diubah."
+            kamar = _services().kamar.ubah(
+                nomor_kamar,
+                request.form.get("tipe", ""),
+                request.form.get("harga_per_bulan", ""),
+            )
+            _beri_pesan(f"Data Kamar {nomor_kamar} berhasil diubah.")
         except ValueError as e:
-            pesan_hasil = str(e)
+            _beri_pesan(str(e))
         return redirect(url_for("index"))
 
+    kamar = repositories.kamar.cari(nomor_kamar)
+    if kamar is None:
+        _beri_pesan(f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan.")
+        return redirect(url_for("index"))
     return render_template("edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR))
 
-@app.route("/kamar/hapus/<nomor_kamar>", methods=["POST"])
 def hapus_kamar(nomor_kamar):
-    global pesan_hasil
-
-    if repo_kamar.punya_sewa(nomor_kamar):
-        pesan_hasil = f"Kamar {nomor_kamar} tidak bisa dihapus karena sudah punya data sewa. Hapus data sewanya dulu."
-    else:
-        repo_kamar.hapus(nomor_kamar)
-        pesan_hasil = f"Kamar {nomor_kamar} berhasil dihapus."
+    try:
+        _services().kamar.hapus(nomor_kamar)
+        _beri_pesan(f"Kamar {nomor_kamar} berhasil dihapus.")
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     return redirect(url_for("index"))
 
-@app.route("/penyewa", methods=["POST"])
 def input_penyewa():
-    global pesan_hasil
-    id_penyewa = request.form["id_penyewa"]
-    nama = request.form["nama"]
-    no_telepon = request.form["no_telepon"]
+    id_penyewa = request.form.get("id_penyewa", "")
+    nama = request.form.get("nama", "")
+    no_telepon = request.form.get("no_telepon", "")
 
-    penyewa_baru = Penyewa(id_penyewa, nama, no_telepon)
-
-    if repo_penyewa.simpan(penyewa_baru):
-        pesan_hasil = f"Data penyewa tersimpan ({penyewa_baru.info()})"
+    try:
+        penyewa = _services().penyewa.tambah(id_penyewa, nama, no_telepon)
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     else:
-        pesan_hasil = f"ID penyewa {id_penyewa} sudah dipakai."
+        _beri_pesan(f"Data penyewa tersimpan ({penyewa.info()})")
     return redirect(url_for("index"))
 
-@app.route("/penyewa/edit/<id_penyewa>", methods=["GET", "POST"])
 def edit_penyewa(id_penyewa):
-    global pesan_hasil
-    penyewa = repo_penyewa.cari(id_penyewa)
-
-    if not penyewa:
-        pesan_hasil = f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
-        return redirect(url_for("index"))
-
+    repositories = _repositories()
     if request.method == "POST":
-        penyewa.nama = request.form["nama"]
-        penyewa.no_telepon = request.form["no_telepon"]
-        repo_penyewa.ubah(penyewa)
-        pesan_hasil = f"Data penyewa berhasil diubah ({penyewa.info()})"
+        try:
+            penyewa = _services().penyewa.ubah(
+                id_penyewa,
+                request.form.get("nama", ""),
+                request.form.get("no_telepon", ""),
+            )
+        except ValueError as e:
+            _beri_pesan(str(e))
+            return redirect(url_for("index"))
+        _beri_pesan(f"Data penyewa berhasil diubah ({penyewa.info()})")
         return redirect(url_for("index"))
 
+    penyewa = repositories.penyewa.cari(id_penyewa)
+    if penyewa is None:
+        _beri_pesan(f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan.")
+        return redirect(url_for("index"))
     return render_template("edit_penyewa.html", penyewa=penyewa)
 
-@app.route("/penyewa/hapus/<id_penyewa>", methods=["POST"])
 def hapus_penyewa(id_penyewa):
-    global pesan_hasil
-    penyewa = repo_penyewa.cari(id_penyewa)
-
-    if not penyewa:
-        pesan_hasil = f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
-    elif repo_penyewa.punya_sewa(id_penyewa):
-        pesan_hasil = f"{penyewa.nama} tidak bisa dihapus karena masih punya data sewa. Hapus data sewanya dulu."
-    else:
-        repo_penyewa.hapus(id_penyewa)
-        pesan_hasil = f"Data penyewa {penyewa.nama} berhasil dihapus."
+    try:
+        penyewa = _services().penyewa.hapus(id_penyewa)
+        _beri_pesan(f"Data penyewa {penyewa.nama} berhasil dihapus.")
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     return redirect(url_for("index"))
 
-@app.route("/sewa", methods=["POST"])
 def sewa_kamar():
-    global pesan_hasil
-    id_penyewa = request.form["id_penyewa"]
-    nomor_kamar = request.form["nomor_kamar"]
-    tanggal_mulai = request.form["tanggal_mulai"]
     try:
-        durasi_bulan = int(request.form.get("durasi_bulan", ""))
-    except (TypeError, ValueError):
-        pesan_hasil = "Durasi sewa harus berupa angka bulat lebih dari 0."
-        return redirect(url_for("index"))
-
-    penyewa_dipilih = repo_penyewa.cari(id_penyewa)
-    kamar_ditemukan = repo_kamar.cari(nomor_kamar)
-
-    if not penyewa_dipilih:
-        pesan_hasil = f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
-        return redirect(url_for("index"))
-
-    if not kamar_ditemukan:
-        pesan_hasil = f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan."
-        return redirect(url_for("index"))
-
-    try:
-        sewa_baru = Sewa(penyewa_dipilih, kamar_ditemukan, tanggal_mulai, durasi_bulan)
-    except ValueError as e:
-        pesan_hasil = str(e)
-        return redirect(url_for("index"))
-
-    if sewa_baru.proses_sewa():
-        repo_kamar.ubah(kamar_ditemukan)
-        repo_sewa.simpan(sewa_baru)
-        pesan_hasil = f"{penyewa_dipilih.nama} berhasil menyewa Kamar {nomor_kamar}. Total: Rp{sewa_baru.hitung_total():,}"
+        sewa = _services().sewa.buat(
+            request.form.get("id_penyewa", ""),
+            request.form.get("nomor_kamar", ""),
+            request.form.get("tanggal_mulai", ""),
+            request.form.get("durasi_bulan", ""),
+        )
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     else:
-        pesan_hasil = f"Maaf, Kamar {nomor_kamar} tidak tersedia."
-
+        _beri_pesan(
+            f"{sewa.penyewa.nama} berhasil menyewa Kamar "
+            f"{sewa.kamar.nomor_kamar}. Total: Rp{sewa.hitung_total():,}"
+        )
     return redirect(url_for("index"))
 
-@app.route("/checkout/<int:id_sewa>", methods=["POST"])
 def checkout(id_sewa):
-    global pesan_hasil
-    sewa_dipilih = repo_sewa.cari(id_sewa)
-
-    if not sewa_dipilih:
-        pesan_hasil = "Data sewa tidak ditemukan."
-    elif not sewa_dipilih.aktif:
-        pesan_hasil = "Sewa ini sudah selesai."
-    else:
-        sewa_dipilih.penyewa.akhiri_sewa(sewa_dipilih)
-        repo_kamar.ubah(sewa_dipilih.kamar)
-        repo_sewa.ubah(sewa_dipilih)
-        pesan_hasil = f"Sewa selesai, Kamar {sewa_dipilih.kamar.nomor_kamar} kembali tersedia."
+    try:
+        sewa = _services().sewa.checkout(id_sewa)
+        _beri_pesan(
+            f"Sewa selesai, Kamar {sewa.kamar.nomor_kamar} kembali tersedia."
+        )
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     return redirect(url_for("index"))
 
-@app.route("/sewa/hapus/<int:id_sewa>", methods=["POST"])
 def hapus_sewa(id_sewa):
-    global pesan_hasil
-    sewa_dipilih = repo_sewa.cari(id_sewa)
-
-    if not sewa_dipilih:
-        pesan_hasil = "Data sewa tidak ditemukan."
-    elif sewa_dipilih.aktif:
-        pesan_hasil = "Sewa yang masih aktif tidak bisa dihapus. Akhiri sewa terlebih dahulu."
-    else:
-        repo_sewa.hapus(id_sewa)
-        pesan_hasil = "Data sewa beserta pembayarannya berhasil dihapus."
+    try:
+        _services().sewa.hapus(id_sewa)
+        _beri_pesan("Data sewa beserta pembayarannya berhasil dihapus.")
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     return redirect(url_for("index"))
 
-@app.route("/bayar", methods=["POST"])
 def bayar_sewa():
-    global pesan_hasil
     try:
-        id_sewa = int(request.form.get("id_sewa", ""))
-        jumlah = int(request.form.get("jumlah", ""))
-    except (TypeError, ValueError):
-        pesan_hasil = "ID sewa dan jumlah pembayaran harus berupa angka yang valid."
-        return redirect(url_for("index"))
-
-    tanggal_bayar = request.form["tanggal_bayar"]
-
-    sewa_dipilih = repo_sewa.cari(id_sewa)
-
-    if not sewa_dipilih:
-        pesan_hasil = "Data sewa tidak ditemukan."
-        return redirect(url_for("index"))
-
-    if not sewa_dipilih.aktif:
-        pesan_hasil = "Pembayaran hanya dapat dicatat untuk sewa yang masih aktif."
-        return redirect(url_for("index"))
-
-    try:
-        pembayaran_baru = Pembayaran(sewa_dipilih, jumlah, tanggal_bayar)
-    except ValueError as e:
-        pesan_hasil = str(e)
-        return redirect(url_for("index"))
-
-    repo_pembayaran.simpan(pembayaran_baru)
-    pembayaran_baru.total_dibayar = repo_pembayaran.total_untuk_sewa(id_sewa)
-    
-    status = "Lunas" if pembayaran_baru.cek_lunas() else "Belum Lunas"
-    pesan_hasil = f"Pembayaran {sewa_dipilih.penyewa.nama} sebesar Rp{jumlah:,} dicatat ({status})."
+        pembayaran, lunas = _services().pembayaran.catat(
+            request.form.get("id_sewa", ""),
+            request.form.get("jumlah", ""),
+            request.form.get("tanggal_bayar", ""),
+        )
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
+    else:
+        status = "Lunas" if lunas else "Belum Lunas"
+        _beri_pesan(
+            f"Pembayaran {pembayaran.sewa.penyewa.nama} sebesar "
+            f"Rp{pembayaran.jumlah:,} dicatat ({status})."
+        )
     return redirect(url_for("index"))
 
-@app.route("/pembayaran/hapus/<int:id_pembayaran>", methods=["POST"])
 def hapus_pembayaran(id_pembayaran):
-    global pesan_hasil
-    repo_pembayaran.hapus(id_pembayaran)
-    pesan_hasil = "Data pembayaran berhasil dihapus."
+    try:
+        _services().pembayaran.hapus(id_pembayaran)
+        _beri_pesan("Data pembayaran berhasil dihapus.")
+    except AturanBisnisError as e:
+        _beri_pesan(str(e))
     return redirect(url_for("index"))
+
+
+app = create_app()
+
 
 if __name__ == "__main__":
     app.run(debug=True)

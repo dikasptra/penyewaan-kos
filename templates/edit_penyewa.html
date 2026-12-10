@@ -8,11 +8,11 @@
     <form method="post" class="form-grid">
         <div class="bidang">
             <label for="nama">Nama lengkap</label>
-            <input id="nama" type="text" name="nama" value="{{ penyewa.nama }}" required autocomplete="name">
+            <input id="nama" type="text" name="nama" value="{{ penyewa.nama }}" pattern="[^0-9]*" title="Nama wajib diisi dan tidak boleh mengandung angka." required autocomplete="name">
         </div>
         <div class="bidang">
             <label for="no_telepon">No. telepon</label>
-            <input id="no_telepon" type="tel" name="no_telepon" inputmode="tel" value="{{ penyewa.no_telepon }}" required autocomplete="tel">
+            <input id="no_telepon" type="tel" name="no_telepon" pattern="\+62[0-9]+" title="Nomor telepon harus diawali +62 dan diikuti angka." inputmode="tel" value="{{ penyewa.no_telepon }}" required autocomplete="tel">
         </div>
         <div class="baris-tombol">
             <button type="submit" class="tombol">Simpan perubahan</button>
