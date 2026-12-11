@@ -1,0 +1,20 @@
+{% macro tombol_hapus(url, pertanyaan, label) %}
+<form action="{{ url }}" method="post" data-konfirmasi="{{ pertanyaan }}"
+      onsubmit="return confirm(this.dataset.konfirmasi)">
+    <button class="tombol tombol-kecil tombol-bahaya" aria-label="{{ label }}">Hapus</button>
+</form>
+{% endmacro %}
+
+{% macro navigasi_halaman(halaman, total, url_sebelumnya, url_berikutnya, label) %}
+<nav class="navigasi-halaman" aria-label="{{ label }}">
+    <span>Halaman {{ halaman }} dari {{ total }}</span>
+    <div>
+        {% if url_sebelumnya %}
+        <a class="tombol tombol-kecil tombol-garis" href="{{ url_sebelumnya }}">Sebelumnya</a>
+        {% endif %}
+        {% if url_berikutnya %}
+        <a class="tombol tombol-kecil tombol-garis" href="{{ url_berikutnya }}">Berikutnya</a>
+        {% endif %}
+    </div>
+</nav>
+{% endmacro %}

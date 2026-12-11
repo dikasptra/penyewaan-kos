@@ -1,10 +1,15 @@
 {% extends "base.html" %}
 {% block judul %}Ubah Penyewa {{ penyewa.id_penyewa }}{% endblock %}
 {% block konten %}
-<p><a href="{{ url_for('index') }}#penyewa">← Kembali ke daftar penyewa</a></p>
-<h1>Ubah data {{ penyewa.nama }}</h1>
+<div class="judul-halaman">
+    <div>
+        <a class="tautan-kembali" href="{{ url_for('penyewa_page') }}">Kembali ke daftar penyewa</a>
+        <h1>Ubah data {{ penyewa.nama }}</h1>
+        <p class="pengantar">Perbarui nama atau nomor telepon penyewa.</p>
+    </div>
+</div>
 
-<section class="kartu">
+<section class="kartu" aria-label="Formulir ubah penyewa">
     <form method="post" class="form-grid">
         <div class="bidang">
             <label for="nama">Nama lengkap</label>
@@ -12,11 +17,12 @@
         </div>
         <div class="bidang">
             <label for="no_telepon">No. telepon</label>
-            <input id="no_telepon" type="tel" name="no_telepon" pattern="\+62[0-9]+" title="Nomor telepon harus diawali +62 dan diikuti angka." inputmode="tel" value="{{ penyewa.no_telepon }}" required autocomplete="tel">
+            <input id="no_telepon" type="tel" name="no_telepon" maxlength="25" inputmode="tel" value="{{ penyewa.no_telepon }}" required autocomplete="tel" aria-describedby="bantuan-no-telepon">
+            <small id="bantuan-no-telepon">Gunakan tanda + dan kode negara, misalnya +1 atau +62.</small>
         </div>
         <div class="baris-tombol">
             <button type="submit" class="tombol">Simpan perubahan</button>
-            <a class="tombol tombol-garis" href="{{ url_for('index') }}#penyewa">Batal</a>
+            <a class="tombol tombol-garis" href="{{ url_for('penyewa_page') }}">Batal</a>
         </div>
     </form>
 </section>

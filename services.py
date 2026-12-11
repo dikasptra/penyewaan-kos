@@ -103,10 +103,13 @@ class PenyewaService:
         except ValueError as exc:
             raise AturanBisnisError(str(exc)) from exc
         if not self._repositori.simpan(penyewa):
-            raise AturanBisnisError(f"ID penyewa {id_penyewa} sudah dipakai.")
+            raise AturanBisnisError(
+                f"ID penyewa {penyewa.id_penyewa} sudah dipakai."
+            )
         return penyewa
 
     def ubah(self, id_penyewa: str, nama: str, no_telepon: str) -> Penyewa:
+        id_penyewa = Penyewa.normalisasi_id(id_penyewa)
         penyewa = self._repositori.cari(id_penyewa)
         if penyewa is None:
             raise AturanBisnisError(
@@ -147,6 +150,7 @@ class SewaService:
         self._kamar = repositori.kamar
         self._penyewa = repositori.penyewa
         self._sewa = repositori.sewa
+        self._pembayaran = repositori.pembayaran
 
     def buat(
         self,
@@ -210,7 +214,15 @@ class SewaService:
                 "Sewa yang masih aktif tidak bisa dihapus. "
                 "Akhiri sewa terlebih dahulu."
             )
+        if self._pembayaran.total_untuk_sewa(id_sewa) > 0:
+            raise AturanBisnisError(
+                "Data sewa tidak bisa dihapus karena memiliki riwayat pembayaran."
+            )
         if not self._sewa.hapus(id_sewa):
+            if self._pembayaran.total_untuk_sewa(id_sewa) > 0:
+                raise AturanBisnisError(
+                    "Data sewa tidak bisa dihapus karena memiliki riwayat pembayaran."
+                )
             raise AturanBisnisError(
                 "Sewa baru saja berubah dan tidak dapat dihapus. Muat ulang halaman."
             )
@@ -245,6 +257,8 @@ class PembayaranService:
         sisa_tagihan = sewa.hitung_total() - self._repositori.pembayaran.total_untuk_sewa(
             id_sewa_int
         )
+        if sisa_tagihan <= 0:
+            raise AturanBisnisError("Tagihan sewa ini sudah lunas.")
         if jumlah_int > sisa_tagihan:
             raise AturanBisnisError(
                 f"Jumlah pembayaran melebihi sisa tagihan Rp{sisa_tagihan:,}."
@@ -264,8 +278,9 @@ class PembayaranService:
         return pembayaran, pembayaran.cek_lunas(total_dibayar)
 
     def hapus(self, id_pembayaran: int) -> None:
-        if not self._repositori.pembayaran.hapus(id_pembayaran):
-            raise AturanBisnisError("Data pembayaran tidak ditemukan.")
+        raise AturanBisnisError(
+            "Riwayat pembayaran tidak dapat dihapus agar bukti transaksi tetap utuh."
+        )
 
 
 @dataclass(frozen=True)

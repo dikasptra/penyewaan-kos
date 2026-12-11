@@ -31,8 +31,8 @@ def _services():
     return current_app.extensions["kos_services"]
 
 
-def _beri_pesan(pesan: str) -> None:
-    flash(pesan)
+def _beri_pesan(pesan: str, kategori: str = "success") -> None:
+    flash(pesan, kategori)
 
 
 def create_app(repositories: Optional[RepositoryBundle] = None) -> Flask:
@@ -64,6 +64,7 @@ def create_app(repositories: Optional[RepositoryBundle] = None) -> Flask:
                 application.extensions["kos_database_needs_init"] = False
 
     application.add_url_rule("/", "index", index)
+    application.add_url_rule("/kamar", "kamar_page", kamar_page, methods=["GET"])
     application.add_url_rule("/kamar", "tambah_kamar", tambah_kamar, methods=["POST"])
     application.add_url_rule(
         "/kamar/edit/<nomor_kamar>",
@@ -76,6 +77,9 @@ def create_app(repositories: Optional[RepositoryBundle] = None) -> Flask:
         "hapus_kamar",
         hapus_kamar,
         methods=["POST"],
+    )
+    application.add_url_rule(
+        "/penyewa", "penyewa_page", penyewa_page, methods=["GET"]
     )
     application.add_url_rule("/penyewa", "input_penyewa", input_penyewa, methods=["POST"])
     application.add_url_rule(
@@ -90,12 +94,19 @@ def create_app(repositories: Optional[RepositoryBundle] = None) -> Flask:
         hapus_penyewa,
         methods=["POST"],
     )
+    application.add_url_rule("/sewa", "sewa_page", sewa_page, methods=["GET"])
     application.add_url_rule("/sewa", "sewa_kamar", sewa_kamar, methods=["POST"])
     application.add_url_rule(
         "/checkout/<int:id_sewa>", "checkout", checkout, methods=["POST"]
     )
     application.add_url_rule(
         "/sewa/hapus/<int:id_sewa>", "hapus_sewa", hapus_sewa, methods=["POST"]
+    )
+    application.add_url_rule(
+        "/pembayaran",
+        "pembayaran_page",
+        pembayaran_page,
+        methods=["GET"],
     )
     application.add_url_rule("/bayar", "bayar_sewa", bayar_sewa, methods=["POST"])
     application.add_url_rule(
@@ -112,32 +123,137 @@ def _siapkan_paginasi(total, halaman_diminta):
     halaman = min(max(halaman_diminta, 1), total_halaman)
     return halaman, total_halaman
 
-def index():
-    pesan = next(iter(get_flashed_messages()), "")
-    repositories = _repositories()
-    total_sewa = repositories.sewa.jumlah()
-    total_pembayaran = repositories.pembayaran.jumlah()
-    halaman_sewa, total_halaman_sewa = _siapkan_paginasi(
-        total_sewa, request.args.get("sewa_page", 1, type=int)
-    )
-    halaman_pembayaran, total_halaman_pembayaran = _siapkan_paginasi(
-        total_pembayaran, request.args.get("pembayaran_page", 1, type=int)
-    )
 
+def _kelompokkan_riwayat_pembayaran(daftar_grup_pembayaran):
+    kelompok = []
+    for pembayaran_sewa in daftar_grup_pembayaran:
+        pembayaran_sewa.sort(key=lambda pembayaran: pembayaran.id_pembayaran)
+        total_dibayar = sum(pembayaran.jumlah for pembayaran in pembayaran_sewa)
+        sewa = pembayaran_sewa[0].sewa
+        nomor_angsuran = {
+            pembayaran.id_pembayaran: nomor
+            for nomor, pembayaran in enumerate(pembayaran_sewa, start=1)
+        }
+        kelompok.append(
+            {
+                "id_sewa": sewa.id_sewa,
+                "sewa": sewa,
+                "total_tagihan": sewa.hitung_total(),
+                "total_dibayar": total_dibayar,
+                "sisa_tagihan": max(0, sewa.hitung_total() - total_dibayar),
+                "lunas": total_dibayar >= sewa.hitung_total(),
+                "jumlah_angsuran": len(pembayaran_sewa),
+                "pembayaran_terbaru": pembayaran_sewa[-1],
+                "rincian": [
+                    {
+                        "pembayaran": pembayaran,
+                        "nomor_angsuran": nomor_angsuran[
+                            pembayaran.id_pembayaran
+                        ],
+                    }
+                    for pembayaran in reversed(pembayaran_sewa)
+                ],
+            }
+        )
+    return kelompok
+
+
+def _konteks_pesan():
+    kategori, pesan = next(
+        iter(get_flashed_messages(with_categories=True)), ("", "")
+    )
+    return {"pesan": pesan, "jenis_pesan": kategori}
+
+
+def index():
+    repositories = _repositories()
+    daftar_kamar = repositories.kamar.ambil_semua()
+    daftar_penyewa = repositories.penyewa.ambil_semua()
+    daftar_sewa_aktif = repositories.sewa.ambil_aktif()
     return render_template(
         "index.html",
-        daftar_tipe=list(JENIS_KAMAR),  
-        daftar_kamar=repositories.kamar.ambil_semua(),
-        daftar_penyewa=repositories.penyewa.ambil_semua(),
-        daftar_sewa=repositories.sewa.ambil_halaman(BATAS_RIWAYAT, (halaman_sewa - 1) * BATAS_RIWAYAT),
-        daftar_sewa_aktif=repositories.sewa.ambil_aktif(),
-        daftar_pembayaran=repositories.pembayaran.ambil_halaman(BATAS_RIWAYAT, (halaman_pembayaran - 1) * BATAS_RIWAYAT),
-        halaman_sewa=halaman_sewa,
-        total_halaman_sewa=total_halaman_sewa,
-        halaman_pembayaran=halaman_pembayaran,
-        total_halaman_pembayaran=total_halaman_pembayaran,
-        pesan=pesan
+        jumlah_kamar=len(daftar_kamar),
+        kamar_tersedia=sum(kamar.tersedia() for kamar in daftar_kamar),
+        jumlah_penyewa=len(daftar_penyewa),
+        jumlah_sewa_aktif=len(daftar_sewa_aktif),
+        jumlah_riwayat_pembayaran=repositories.pembayaran.jumlah(),
+        **_konteks_pesan(),
     )
+
+
+def kamar_page():
+    return render_template(
+        "kamar.html",
+        daftar_tipe=list(JENIS_KAMAR),
+        daftar_kamar=_repositories().kamar.ambil_semua(),
+        **_konteks_pesan(),
+    )
+
+
+def penyewa_page():
+    return render_template(
+        "penyewa.html",
+        daftar_penyewa=_repositories().penyewa.ambil_semua(),
+        **_konteks_pesan(),
+    )
+
+
+def sewa_page():
+    repositories = _repositories()
+    jumlah_sewa = repositories.sewa.jumlah()
+    halaman, total_halaman = _siapkan_paginasi(
+        jumlah_sewa, request.args.get("page", 1, type=int)
+    )
+    daftar_kamar = repositories.kamar.ambil_semua()
+    daftar_sewa = repositories.sewa.ambil_halaman(
+        BATAS_RIWAYAT, (halaman - 1) * BATAS_RIWAYAT
+    )
+    return render_template(
+        "sewa.html",
+        daftar_penyewa=repositories.penyewa.ambil_semua(),
+        kamar_kosong=[
+            kamar for kamar in daftar_kamar if kamar.status == "tersedia"
+        ],
+        daftar_sewa=daftar_sewa,
+        total_pembayaran_per_sewa={
+            sewa.id_sewa: repositories.pembayaran.total_untuk_sewa(sewa.id_sewa)
+            for sewa in daftar_sewa
+        },
+        halaman=halaman,
+        total_halaman=total_halaman,
+        **_konteks_pesan(),
+    )
+
+
+def pembayaran_page():
+    repositories = _repositories()
+    jumlah_grup = repositories.pembayaran.jumlah_grup()
+    halaman, total_halaman = _siapkan_paginasi(
+        jumlah_grup, request.args.get("page", 1, type=int)
+    )
+    awal = (halaman - 1) * BATAS_RIWAYAT
+    riwayat_pembayaran = _kelompokkan_riwayat_pembayaran(
+        repositories.pembayaran.ambil_grup_halaman(BATAS_RIWAYAT, awal)
+    )
+    daftar_sewa_aktif = repositories.sewa.ambil_aktif()
+    sisa_tagihan = {
+        sewa.id_sewa: sewa.hitung_total()
+        - repositories.pembayaran.total_untuk_sewa(sewa.id_sewa)
+        for sewa in daftar_sewa_aktif
+    }
+    return render_template(
+        "pembayaran.html",
+        ada_sewa_aktif=bool(daftar_sewa_aktif),
+        daftar_sewa_aktif=[
+            sewa for sewa in daftar_sewa_aktif if sisa_tagihan[sewa.id_sewa] > 0
+        ],
+        sisa_tagihan=sisa_tagihan,
+        daftar_pembayaran=riwayat_pembayaran[awal : awal + BATAS_RIWAYAT],
+        halaman=halaman,
+        total_halaman=total_halaman,
+        **_konteks_pesan(),
+    )
+
 
 def tambah_kamar():
     try:
@@ -147,10 +263,10 @@ def tambah_kamar():
             request.form.get("harga_per_bulan", ""),
         )
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
+        _beri_pesan(str(e), "error")
     else:
         _beri_pesan(f"Kamar {kamar.nomor_kamar} berhasil ditambahkan.")
-    return redirect(url_for("index"))
+    return redirect(url_for("kamar_page"))
 
 def edit_kamar(nomor_kamar):
     repositories = _repositories()
@@ -163,22 +279,24 @@ def edit_kamar(nomor_kamar):
             )
             _beri_pesan(f"Data Kamar {nomor_kamar} berhasil diubah.")
         except ValueError as e:
-            _beri_pesan(str(e))
-        return redirect(url_for("index"))
+            _beri_pesan(str(e), "error")
+        return redirect(url_for("kamar_page"))
 
     kamar = repositories.kamar.cari(nomor_kamar)
     if kamar is None:
-        _beri_pesan(f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan.")
-        return redirect(url_for("index"))
-    return render_template("edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR))
+        _beri_pesan(f"Kamar dengan nomor '{nomor_kamar}' tidak ditemukan.", "error")
+        return redirect(url_for("kamar_page"))
+    return render_template(
+        "edit_kamar.html", kamar=kamar, daftar_tipe=list(JENIS_KAMAR)
+    )
 
 def hapus_kamar(nomor_kamar):
     try:
         _services().kamar.hapus(nomor_kamar)
         _beri_pesan(f"Kamar {nomor_kamar} berhasil dihapus.")
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
-    return redirect(url_for("index"))
+        _beri_pesan(str(e), "error")
+    return redirect(url_for("kamar_page"))
 
 def input_penyewa():
     id_penyewa = request.form.get("id_penyewa", "")
@@ -188,10 +306,10 @@ def input_penyewa():
     try:
         penyewa = _services().penyewa.tambah(id_penyewa, nama, no_telepon)
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
+        _beri_pesan(str(e), "error")
     else:
         _beri_pesan(f"Data penyewa tersimpan ({penyewa.info()})")
-    return redirect(url_for("index"))
+    return redirect(url_for("penyewa_page"))
 
 def edit_penyewa(id_penyewa):
     repositories = _repositories()
@@ -203,15 +321,15 @@ def edit_penyewa(id_penyewa):
                 request.form.get("no_telepon", ""),
             )
         except ValueError as e:
-            _beri_pesan(str(e))
-            return redirect(url_for("index"))
+            _beri_pesan(str(e), "error")
+            return redirect(url_for("penyewa_page"))
         _beri_pesan(f"Data penyewa berhasil diubah ({penyewa.info()})")
-        return redirect(url_for("index"))
+        return redirect(url_for("penyewa_page"))
 
     penyewa = repositories.penyewa.cari(id_penyewa)
     if penyewa is None:
-        _beri_pesan(f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan.")
-        return redirect(url_for("index"))
+        _beri_pesan(f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan.", "error")
+        return redirect(url_for("penyewa_page"))
     return render_template("edit_penyewa.html", penyewa=penyewa)
 
 def hapus_penyewa(id_penyewa):
@@ -219,8 +337,8 @@ def hapus_penyewa(id_penyewa):
         penyewa = _services().penyewa.hapus(id_penyewa)
         _beri_pesan(f"Data penyewa {penyewa.nama} berhasil dihapus.")
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
-    return redirect(url_for("index"))
+        _beri_pesan(str(e), "error")
+    return redirect(url_for("penyewa_page"))
 
 def sewa_kamar():
     try:
@@ -231,13 +349,13 @@ def sewa_kamar():
             request.form.get("durasi_bulan", ""),
         )
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
+        _beri_pesan(str(e), "error")
     else:
         _beri_pesan(
             f"{sewa.penyewa.nama} berhasil menyewa Kamar "
             f"{sewa.kamar.nomor_kamar}. Total: Rp{sewa.hitung_total():,}"
         )
-    return redirect(url_for("index"))
+    return redirect(url_for("sewa_page"))
 
 def checkout(id_sewa):
     try:
@@ -246,16 +364,16 @@ def checkout(id_sewa):
             f"Sewa selesai, Kamar {sewa.kamar.nomor_kamar} kembali tersedia."
         )
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
-    return redirect(url_for("index"))
+        _beri_pesan(str(e), "error")
+    return redirect(url_for("sewa_page"))
 
 def hapus_sewa(id_sewa):
     try:
         _services().sewa.hapus(id_sewa)
-        _beri_pesan("Data sewa beserta pembayarannya berhasil dihapus.")
+        _beri_pesan("Data sewa berhasil dihapus.")
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
-    return redirect(url_for("index"))
+        _beri_pesan(str(e), "error")
+    return redirect(url_for("sewa_page"))
 
 def bayar_sewa():
     try:
@@ -265,22 +383,22 @@ def bayar_sewa():
             request.form.get("tanggal_bayar", ""),
         )
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
+        _beri_pesan(str(e), "error")
     else:
         status = "Lunas" if lunas else "Belum Lunas"
         _beri_pesan(
             f"Pembayaran {pembayaran.sewa.penyewa.nama} sebesar "
             f"Rp{pembayaran.jumlah:,} dicatat ({status})."
         )
-    return redirect(url_for("index"))
+    return redirect(url_for("pembayaran_page"))
 
 def hapus_pembayaran(id_pembayaran):
     try:
         _services().pembayaran.hapus(id_pembayaran)
         _beri_pesan("Data pembayaran berhasil dihapus.")
     except AturanBisnisError as e:
-        _beri_pesan(str(e))
-    return redirect(url_for("index"))
+        _beri_pesan(str(e), "error")
+    return redirect(url_for("pembayaran_page"))
 
 
 app = create_app()

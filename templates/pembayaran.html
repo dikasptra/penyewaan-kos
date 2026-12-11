@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_macros.html" import navigasi_halaman %}
+
+{% block judul %}Pembayaran | Sistem Penyewaan Kos{% endblock %}
+
+{% block konten %}
+<div class="judul-halaman">
+    <div>
+        <p class="label-bagian">ALUR 4 DARI 4</p>
+        <h1>Kelola pembayaran</h1>
+        <p class="pengantar">Catat pembayaran untuk sisa tagihan dan pantau status pelunasannya.</p>
+    </div>
+</div>
+
+<section class="kartu" aria-labelledby="judul-catat-pembayaran">
+    <h2 id="judul-catat-pembayaran">Catat pembayaran</h2>
+    {% if daftar_sewa_aktif %}
+    <form action="{{ url_for('bayar_sewa') }}" method="post" class="form-grid">
+        <div class="bidang">
+            <label for="id_sewa">Sewa yang dibayar</label>
+            <select id="id_sewa" name="id_sewa" required>
+                {% for s in daftar_sewa_aktif %}
+                <option value="{{ s.id_sewa }}">
+                    {{ s.penyewa.nama }} · Kamar {{ s.kamar.nomor_kamar }}
+                    (Sisa tagihan: Rp{{ "{:,}".format(sisa_tagihan[s.id_sewa]) }})
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="bidang">
+            <label for="jumlah">Jumlah dibayar (Rp)</label>
+            <input id="jumlah" type="number" name="jumlah" min="1"
+                   inputmode="numeric" required>
+        </div>
+        <div class="bidang">
+            <label for="tanggal_bayar">Tanggal bayar</label>
+            <input id="tanggal_bayar" type="date" name="tanggal_bayar" required>
+        </div>
+        <button type="submit" class="tombol">Catat pembayaran</button>
+    </form>
+    {% else %}
+    {% if ada_sewa_aktif %}
+    <p class="kosong">Semua sewa aktif sudah lunas. Tidak ada tagihan yang perlu dibayar.</p>
+    {% else %}
+    <p class="kosong">Belum ada sewa aktif. <a href="{{ url_for('sewa_page') }}">Mulai sewa</a> terlebih dahulu.</p>
+    {% endif %}
+    {% endif %}
+</section>
+
+<section class="kartu" aria-labelledby="judul-riwayat-pembayaran">
+    <div class="judul-halaman">
+        <div>
+            <h2 id="judul-riwayat-pembayaran">Riwayat pembayaran</h2>
+            <p class="teks-bantu">Pembayaran dikelompokkan per transaksi sewa. Setiap angsuran tetap tercatat terpisah.</p>
+        </div>
+    </div>
+
+    {% if daftar_pembayaran %}
+    <div class="riwayat-pembayaran">
+        {% for grup in daftar_pembayaran %}
+        <article class="grup-pembayaran" aria-labelledby="judul-grup-{{ grup.id_sewa }}">
+            <div class="grup-pembayaran-header">
+                <div>
+                    <h3 id="judul-grup-{{ grup.id_sewa }}">
+                        {{ grup.sewa.penyewa.nama }} · Kamar {{ grup.sewa.kamar.nomor_kamar }}
+                    </h3>
+                </div>
+                <span class="lencana {{ 'lencana-tersedia' if grup.lunas else 'lencana-disewa' }}">
+                    {{ "Lunas" if grup.lunas else "Belum lunas" }}
+                </span>
+            </div>
+
+            <div class="pembayaran-terbaru">
+                <div>
+                    <span class="teks-bantu">Pembayaran terbaru</span>
+                    <strong>Rp{{ "{:,}".format(grup.pembayaran_terbaru.jumlah) }}</strong>
+                </div>
+                <time datetime="{{ grup.pembayaran_terbaru.tanggal_bayar }}">
+                    {{ grup.pembayaran_terbaru.tanggal_bayar }}
+                </time>
+            </div>
+
+            <details class="detail-pembayaran">
+                <summary>Lihat {{ grup.jumlah_angsuran }} transaksi pembayaran dan rincian tagihan</summary>
+                <dl class="ringkasan-tagihan">
+                    <div>
+                        <dt>Total tagihan</dt>
+                        <dd>Rp{{ "{:,}".format(grup.total_tagihan) }}</dd>
+                    </div>
+                    <div>
+                        <dt>Total dibayar</dt>
+                        <dd>Rp{{ "{:,}".format(grup.total_dibayar) }}</dd>
+                    </div>
+                    <div>
+                        <dt>Sisa tagihan</dt>
+                        <dd>Rp{{ "{:,}".format(grup.sisa_tagihan) }}</dd>
+                    </div>
+                </dl>
+                <ol class="daftar-cicilan" reversed>
+                    {% for rincian in grup.rincian %}
+                    <li value="{{ rincian.nomor_angsuran }}">
+                        <div class="angsuran-meta">
+                            <span>Angsuran ke-{{ rincian.nomor_angsuran }}</span>
+                            <time datetime="{{ rincian.pembayaran.tanggal_bayar }}">
+                                {{ rincian.pembayaran.tanggal_bayar }}
+                            </time>
+                        </div>
+                        <strong>Rp{{ "{:,}".format(rincian.pembayaran.jumlah) }}</strong>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </details>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="kosong">Belum ada pembayaran.</p>
+    {% endif %}
+
+    {{ navigasi_halaman(
+        halaman,
+        total_halaman,
+        url_for('pembayaran_page', page=halaman - 1) if halaman > 1 else '',
+        url_for('pembayaran_page', page=halaman + 1) if halaman < total_halaman else '',
+        'Navigasi riwayat pembayaran'
+    ) }}
+</section>
+{% endblock %}

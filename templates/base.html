@@ -15,8 +15,20 @@
             <a class="logo" href="{{ url_for('index') }}">Sistem Kos</a>
             <nav aria-label="Menu utama">
                 <ul class="menu">
-                    {% for id_bagian, nama in [('kamar', 'Kamar'), ('penyewa', 'Penyewa'), ('sewa', 'Sewa'), ('pembayaran', 'Pembayaran')] %}
-                    <li><a href="{{ url_for('index') }}#{{ id_bagian }}">{{ nama }}</a></li>
+                    {% set menu = [
+                        ('index', 'Ringkasan', ['index']),
+                        ('kamar_page', 'Kamar', ['kamar_page', 'edit_kamar']),
+                        ('penyewa_page', 'Penyewa', ['penyewa_page', 'edit_penyewa']),
+                        ('sewa_page', 'Sewa', ['sewa_page']),
+                        ('pembayaran_page', 'Pembayaran', ['pembayaran_page'])
+                    ] %}
+                    {% for endpoint, nama, halaman_aktif in menu %}
+                    <li>
+                        <a href="{{ url_for(endpoint) }}"
+                           {% if request.endpoint in halaman_aktif %}aria-current="page"{% endif %}>
+                            {{ nama }}
+                        </a>
+                    </li>
                     {% endfor %}
                 </ul>
             </nav>
@@ -26,16 +38,24 @@
     <main id="konten" class="wadah">
         {# Pesan hasil aksi dari app.py. role="status" membuat pembaca layar membacakannya. #}
         {% if pesan %}
-        <div class="pesan" role="status">{{ pesan }}</div>
+        <div class="pesan pesan-{{ jenis_pesan }}"
+             role="{{ 'alert' if jenis_pesan == 'error' else 'status' }}"
+             aria-atomic="true">{{ pesan }}</div>
         {% endif %}
 
         {% block konten %}{% endblock %}
     </main>
 
     <script>
-        // Mengisi kolom tanggal dengan hari ini agar pengguna tidak perlu memilih manual.
+        // Gunakan tanggal lokal agar nilai awal tidak bergeser ke hari sebelumnya.
         document.querySelectorAll('input[type="date"]').forEach(function (kolom) {
-            if (!kolom.value) kolom.valueAsDate = new Date();
+            if (!kolom.value) {
+                var hariIni = new Date();
+                var tahun = hariIni.getFullYear();
+                var bulan = String(hariIni.getMonth() + 1).padStart(2, '0');
+                var tanggal = String(hariIni.getDate()).padStart(2, '0');
+                kolom.value = tahun + '-' + bulan + '-' + tanggal;
+            }
         });
     </script>
 </body>

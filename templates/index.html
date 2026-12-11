@@ -1,281 +1,79 @@
 {% extends "base.html" %}
 
-{# ===== MACRO: potongan HTML yang dipakai berulang ===== #}
-
-{# Tombol Hapus dengan konfirmasi. Dipakai di semua tabel. #}
-{% macro tombol_hapus(url, pertanyaan, label) %}
-<form action="{{ url }}" method="post" data-konfirmasi="{{ pertanyaan }}"
-      onsubmit="return confirm(this.dataset.konfirmasi)">
-    <button class="tombol tombol-kecil tombol-bahaya" aria-label="{{ label }}">Hapus</button>
-</form>
-{% endmacro %}
-
-{# Judul bagian dengan lingkaran nomor, contoh: (1) Kamar #}
-{% macro judul_bagian(id_bagian, nomor, teks) %}
-<h2 id="judul-{{ id_bagian }}"><span class="nomor" aria-hidden="true">{{ nomor }}</span>{{ teks }}</h2>
-{% endmacro %}
-
-{# Navigasi "Sebelumnya / Berikutnya" di bawah tabel riwayat #}
-{% macro navigasi_halaman(halaman, total, url_sebelumnya, url_berikutnya, label) %}
-<nav class="navigasi-halaman" aria-label="{{ label }}">
-    <span>Halaman {{ halaman }} dari {{ total }}</span>
-    <div>
-        {% if url_sebelumnya %}<a class="tombol tombol-kecil tombol-garis" href="{{ url_sebelumnya }}">Sebelumnya</a>{% endif %}
-        {% if url_berikutnya %}<a class="tombol tombol-kecil tombol-garis" href="{{ url_berikutnya }}">Berikutnya</a>{% endif %}
-    </div>
-</nav>
-{% endmacro %}
-
+{% block judul %}Ringkasan | Sistem Penyewaan Kos{% endblock %}
 
 {% block konten %}
-<h1>Sistem Penyewaan Kos</h1>
-<p class="pengantar">Ikuti urutan: <strong>1</strong> Kamar, <strong>2</strong> Penyewa, <strong>3</strong> Sewa, <strong>4</strong> Pembayaran.</p>
-
-
-{# ================= 1. KAMAR ================= #}
-<section id="kamar" class="kartu" aria-labelledby="judul-kamar">
-    {{ judul_bagian("kamar", 1, "Kamar") }}
-
-    <form action="/kamar" method="post" class="form-grid">
-        <div class="bidang">
-            <label for="nomor_kamar">Nomor kamar</label>
-            <input id="nomor_kamar" type="text" name="nomor_kamar" pattern="[0-9]+" title="Nomor kamar harus berupa angka." inputmode="numeric" required autocomplete="off">
-        </div>
-        <div class="bidang">
-            <label for="tipe">Tipe kamar</label>
-            <select id="tipe" name="tipe" required>
-                {% for tipe in daftar_tipe %}<option>{{ tipe }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="bidang">
-            <label for="harga_per_bulan">Harga per bulan (Rp)</label>
-            <input id="harga_per_bulan" type="number" name="harga_per_bulan" min="1" inputmode="numeric" required>
-        </div>
-        <button type="submit" class="tombol">Tambah kamar</button>
-    </form>
-
-    <h3>Daftar kamar</h3>
-    <div class="tabel-gulir" role="region" aria-label="Daftar kamar" tabindex="0">
-        <table>
-            <thead><tr>
-                <th scope="col">Nomor</th><th scope="col">Tipe</th><th scope="col">Fasilitas</th>
-                <th scope="col" class="angka">Harga / bulan</th><th scope="col">Status</th><th scope="col">Aksi</th>
-            </tr></thead>
-            <tbody>
-            {% for k in daftar_kamar %}
-            <tr>
-                <th scope="row">{{ k.nomor_kamar }}</th>
-                <td>{{ k.tipe }}</td>
-                <td>{{ k.fasilitas()|join(", ") }}</td>
-                <td class="angka">Rp{{ "{:,}".format(k.harga_per_bulan) }}</td>
-                <td><span class="lencana lencana-{{ k.status }}">{{ "✔ Tersedia" if k.tersedia() else "● Disewa" }}</span></td>
-                <td class="aksi">
-                    <a class="tombol tombol-kecil tombol-garis" href="/kamar/edit/{{ k.nomor_kamar }}"
-                       aria-label="Ubah Kamar {{ k.nomor_kamar }}">Ubah</a>
-                    {{ tombol_hapus("/kamar/hapus/" ~ k.nomor_kamar,
-                                    "Yakin hapus Kamar " ~ k.nomor_kamar ~ "?",
-                                    "Hapus Kamar " ~ k.nomor_kamar) }}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="6" class="kosong">Belum ada kamar. Tambahkan lewat formulir di atas.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
+<section class="sambutan">
+    <p class="label-bagian">RINGKASAN</p>
+    <h1>Ringkasan kos</h1>
+    <p class="pengantar">Pilih bagian yang ingin dikelola. Ikuti alur dari kamar hingga pembayaran.</p>
 </section>
 
-
-{# ================= 2. PENYEWA ================= #}
-<section id="penyewa" class="kartu" aria-labelledby="judul-penyewa">
-    {{ judul_bagian("penyewa", 2, "Penyewa") }}
-
-    <form action="/penyewa" method="post" class="form-grid">
-        <div class="bidang">
-            <label for="id_penyewa">ID penyewa</label>
-            <input id="id_penyewa" type="text" name="id_penyewa" pattern="P[0-9]+" title="ID penyewa harus diawali huruf P dan diikuti angka." required autocomplete="off">
-            <small>Kode unik, contoh: P001</small>
-        </div>
-        <div class="bidang">
-            <label for="nama">Nama lengkap</label>
-            <input id="nama" type="text" name="nama" pattern="[^0-9]*" title="Nama wajib diisi dan tidak boleh mengandung angka." required autocomplete="name">
-        </div>
-        <div class="bidang">
-            <label for="no_telepon">No. telepon</label>
-            <input id="no_telepon" type="tel" name="no_telepon" pattern="\+62[0-9]+" title="Nomor telepon harus diawali +62 dan diikuti angka." inputmode="tel" required autocomplete="tel">
-        </div>
-        <button type="submit" class="tombol">Simpan penyewa</button>
-    </form>
-
-    <h3>Daftar penyewa</h3>
-    <div class="tabel-gulir" role="region" aria-label="Daftar penyewa" tabindex="0">
-        <table>
-            <thead><tr>
-                <th scope="col">ID</th><th scope="col">Nama</th><th scope="col">No. telepon</th><th scope="col">Aksi</th>
-            </tr></thead>
-            <tbody>
-            {% for p in daftar_penyewa %}
-            <tr>
-                <th scope="row">{{ p.id_penyewa }}</th>
-                <td>{{ p.nama }}</td>
-                <td>{{ p.no_telepon }}</td>
-                <td class="aksi">
-                    <a class="tombol tombol-kecil tombol-garis" href="/penyewa/edit/{{ p.id_penyewa }}"
-                       aria-label="Ubah data {{ p.nama }}">Ubah</a>
-                    {{ tombol_hapus("/penyewa/hapus/" ~ p.id_penyewa,
-                                    "Yakin hapus penyewa " ~ p.nama ~ "?",
-                                    "Hapus penyewa " ~ p.nama) }}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="4" class="kosong">Belum ada penyewa. Tambahkan lewat formulir di atas.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
+<section class="ringkasan" aria-label="Ringkasan data kos">
+    <article class="kartu-statistik">
+        <span class="statistik-label">Kamar tersedia</span>
+        <strong>{{ kamar_tersedia }}<span> / {{ jumlah_kamar }}</span></strong>
+        <a href="{{ url_for('kamar_page') }}">Kelola kamar</a>
+    </article>
+    <article class="kartu-statistik">
+        <span class="statistik-label">Penyewa terdaftar</span>
+        <strong>{{ jumlah_penyewa }}</strong>
+        <a href="{{ url_for('penyewa_page') }}">Kelola penyewa</a>
+    </article>
+    <article class="kartu-statistik">
+        <span class="statistik-label">Sewa aktif</span>
+        <strong>{{ jumlah_sewa_aktif }}</strong>
+        <a href="{{ url_for('sewa_page') }}">Lihat riwayat sewa</a>
+    </article>
+    <article class="kartu-statistik">
+        <span class="statistik-label">Riwayat pembayaran</span>
+        <strong>{{ jumlah_riwayat_pembayaran }}</strong>
+        <a href="{{ url_for('pembayaran_page') }}">Buka pembayaran</a>
+    </article>
 </section>
 
-
-{# ================= 3. SEWA ================= #}
-{% set kamar_kosong = daftar_kamar|selectattr("status", "equalto", "tersedia")|list %}
-<section id="sewa" class="kartu" aria-labelledby="judul-sewa">
-    {{ judul_bagian("sewa", 3, "Sewa") }}
-
-    {% if daftar_penyewa and kamar_kosong %}
-    <form action="/sewa" method="post" class="form-grid">
-        <div class="bidang">
-            <label for="id_penyewa_sewa">Penyewa</label>
-            <select id="id_penyewa_sewa" name="id_penyewa" required>
-                {% for p in daftar_penyewa %}<option value="{{ p.id_penyewa }}">{{ p.nama }} ({{ p.id_penyewa }})</option>{% endfor %}
-            </select>
+<section class="alur" aria-labelledby="judul-alur">
+    <div class="judul-halaman">
+        <div>
+            <p class="label-bagian">ALUR KERJA</p>
+            <h2 id="judul-alur">Kelola penyewaan</h2>
         </div>
-        <div class="bidang">
-            <label for="nomor_kamar_sewa">Kamar (hanya yang tersedia)</label>
-            <select id="nomor_kamar_sewa" name="nomor_kamar" required>
-                {% for k in kamar_kosong %}<option value="{{ k.nomor_kamar }}">Kamar {{ k.nomor_kamar }} · {{ k.tipe }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="bidang">
-            <label for="tanggal_mulai">Tanggal mulai</label>
-            <input id="tanggal_mulai" type="date" name="tanggal_mulai" required>
-        </div>
-        <div class="bidang">
-            <label for="durasi_bulan">Lama sewa (bulan)</label>
-            <input id="durasi_bulan" type="number" name="durasi_bulan" min="1" value="1" inputmode="numeric" required>
-        </div>
-        <button type="submit" class="tombol">Mulai sewa</button>
-    </form>
-    {% elif not daftar_penyewa %}
-    <p class="kosong">Belum ada penyewa. Isi dulu bagian <a href="#penyewa">Penyewa</a>.</p>
-    {% else %}
-    <p class="kosong">Semua kamar sedang disewa. Tambah kamar di bagian <a href="#kamar">Kamar</a> atau akhiri salah satu sewa di bawah.</p>
-    {% endif %}
-
-    <h3>Riwayat sewa</h3>
-    <div class="tabel-gulir" role="region" aria-label="Riwayat sewa" tabindex="0">
-        <table>
-            <thead><tr>
-                <th scope="col">Penyewa</th><th scope="col">Kamar</th><th scope="col">Mulai</th>
-                <th scope="col">Lama</th><th scope="col" class="angka">Total biaya</th><th scope="col">Status</th><th scope="col">Aksi</th>
-            </tr></thead>
-            <tbody>
-            {% for s in daftar_sewa %}
-            <tr>
-                <th scope="row">{{ s.penyewa.nama }}</th>
-                <td>Kamar {{ s.kamar.nomor_kamar }}</td>
-                <td>{{ s.tanggal_mulai }}</td>
-                <td>{{ s.durasi_bulan }} bulan</td>
-                <td class="angka">Rp{{ "{:,}".format(s.hitung_total()) }}</td>
-                <td><span class="lencana {{ 'lencana-disewa' if s.aktif else 'lencana-tersedia' }}">{{ "● Aktif" if s.aktif else "✔ Selesai" }}</span></td>
-                <td class="aksi">
-                    {% if s.aktif %}
-                    <form action="/checkout/{{ s.id_sewa }}" method="post"
-                          data-konfirmasi="Akhiri sewa {{ s.penyewa.nama }} di Kamar {{ s.kamar.nomor_kamar }}?"
-                          onsubmit="return confirm(this.dataset.konfirmasi)">
-                        <button class="tombol tombol-kecil tombol-garis" aria-label="Akhiri sewa {{ s.penyewa.nama }}">Akhiri sewa</button>
-                    </form>
-                    {% else %}
-                    {{ tombol_hapus("/sewa/hapus/" ~ s.id_sewa,
-                                    "Yakin hapus data sewa ini beserta pembayarannya?",
-                                    "Hapus data sewa " ~ s.penyewa.nama) }}
-                    {% endif %}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="7" class="kosong">Belum ada transaksi sewa.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
+        <p>Setiap bagian punya halaman sendiri agar lebih mudah difokuskan.</p>
     </div>
-    {{ navigasi_halaman(
-        halaman_sewa,
-        total_halaman_sewa,
-        url_for('index', sewa_page=halaman_sewa - 1, pembayaran_page=halaman_pembayaran) ~ '#sewa' if halaman_sewa > 1 else '',
-        url_for('index', sewa_page=halaman_sewa + 1, pembayaran_page=halaman_pembayaran) ~ '#sewa' if halaman_sewa < total_halaman_sewa else '',
-        'Navigasi riwayat sewa'
-    ) }}
-</section>
 
-
-{# ================= 4. PEMBAYARAN ================= #}
-<section id="pembayaran" class="kartu" aria-labelledby="judul-pembayaran">
-    {{ judul_bagian("pembayaran", 4, "Pembayaran") }}
-
-    {% if daftar_sewa_aktif %}
-    <form action="/bayar" method="post" class="form-grid">
-        <div class="bidang">
-            <label for="id_sewa">Sewa yang dibayar</label>
-            <select id="id_sewa" name="id_sewa" required>
-                {% for s in daftar_sewa_aktif %}<option value="{{ s.id_sewa }}">{{ s.penyewa.nama }} · Kamar {{ s.kamar.nomor_kamar }} (Tagihan: Rp{{ "{:,}".format(s.hitung_total()) }})</option>{% endfor %}
-            </select>
-        </div>
-        <div class="bidang">
-            <label for="jumlah">Jumlah dibayar (Rp)</label>
-            <input id="jumlah" type="number" name="jumlah" min="1" inputmode="numeric" required>
-        </div>
-        <div class="bidang">
-            <label for="tanggal_bayar">Tanggal bayar</label>
-            <input id="tanggal_bayar" type="date" name="tanggal_bayar" required>
-        </div>
-        <button type="submit" class="tombol">Catat pembayaran</button>
-    </form>
-    {% else %}
-    <p class="kosong">Belum ada sewa aktif. Mulai sewa dulu di bagian <a href="#sewa">Sewa</a>.</p>
-    {% endif %}
-
-    <h3>Riwayat pembayaran</h3>
-    <div class="tabel-gulir" role="region" aria-label="Riwayat pembayaran" tabindex="0">
-        <table>
-            <thead><tr>
-                <th scope="col">Tanggal</th><th scope="col">Penyewa</th><th scope="col">Kamar</th>
-                <th scope="col" class="angka">Jumlah</th><th scope="col">Status sewa</th><th scope="col">Aksi</th>
-            </tr></thead>
-            <tbody>
-            {% for p in daftar_pembayaran %}
-            <tr>
-                <th scope="row">{{ p.tanggal_bayar }}</th>
-                <td>{{ p.sewa.penyewa.nama }}</td>
-                <td>Kamar {{ p.sewa.kamar.nomor_kamar }}</td>
-                <td class="angka">Rp{{ "{:,}".format(p.jumlah) }}</td>
-                <td><span class="lencana {{ 'lencana-tersedia' if p.cek_lunas() else 'lencana-disewa' }}">{{ "✔ Lunas" if p.cek_lunas() else "! Belum lunas" }}</span></td>
-                <td class="aksi">
-                    {{ tombol_hapus("/pembayaran/hapus/" ~ p.id_pembayaran,
-                                    "Yakin hapus data pembayaran ini?",
-                                    "Hapus pembayaran " ~ p.tanggal_bayar ~ " dari " ~ p.sewa.penyewa.nama) }}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="6" class="kosong">Belum ada pembayaran.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
+    <div class="kartu-alur">
+        <a class="item-alur" href="{{ url_for('kamar_page') }}">
+            <span class="nomor">1</span>
+            <span class="item-alur-isi">
+                <strong>Kamar</strong>
+                <small>Tambah kamar dan atur harga serta ketersediaan.</small>
+            </span>
+            <span class="panah" aria-hidden="true">→</span>
+        </a>
+        <a class="item-alur" href="{{ url_for('penyewa_page') }}">
+            <span class="nomor">2</span>
+            <span class="item-alur-isi">
+                <strong>Penyewa</strong>
+                <small>Daftarkan dan perbarui informasi penyewa.</small>
+            </span>
+            <span class="panah" aria-hidden="true">→</span>
+        </a>
+        <a class="item-alur" href="{{ url_for('sewa_page') }}">
+            <span class="nomor">3</span>
+            <span class="item-alur-isi">
+                <strong>Sewa</strong>
+                <small>Mulai sewa, lihat status, atau akhiri sewa.</small>
+            </span>
+            <span class="panah" aria-hidden="true">→</span>
+        </a>
+        <a class="item-alur" href="{{ url_for('pembayaran_page') }}">
+            <span class="nomor">4</span>
+            <span class="item-alur-isi">
+                <strong>Pembayaran</strong>
+                <small>Catat pembayaran dan periksa riwayatnya.</small>
+            </span>
+            <span class="panah" aria-hidden="true">→</span>
+        </a>
     </div>
-    {{ navigasi_halaman(
-        halaman_pembayaran,
-        total_halaman_pembayaran,
-        url_for('index', sewa_page=halaman_sewa, pembayaran_page=halaman_pembayaran - 1) ~ '#pembayaran' if halaman_pembayaran > 1 else '',
-        url_for('index', sewa_page=halaman_sewa, pembayaran_page=halaman_pembayaran + 1) ~ '#pembayaran' if halaman_pembayaran < total_halaman_pembayaran else '',
-        'Navigasi riwayat pembayaran'
-    ) }}
 </section>
 {% endblock %}

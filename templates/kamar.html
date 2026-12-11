@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tombol_hapus %}
+
+{% block judul %}Kamar | Sistem Penyewaan Kos{% endblock %}
+
+{% block konten %}
+<div class="judul-halaman">
+    <div>
+        <p class="label-bagian">ALUR 1 DARI 4</p>
+        <h1>Kelola kamar</h1>
+        <p class="pengantar">Atur tipe, harga, dan ketersediaan kamar kos.</p>
+    </div>
+</div>
+
+<section class="kartu" aria-labelledby="judul-tambah-kamar">
+    <h2 id="judul-tambah-kamar">Tambah kamar</h2>
+    <form action="{{ url_for('tambah_kamar') }}" method="post" class="form-grid">
+        <div class="bidang">
+            <label for="nomor_kamar">Nomor kamar</label>
+            <input id="nomor_kamar" type="text" name="nomor_kamar" pattern="[0-9]+"
+                   title="Nomor kamar harus berupa angka." inputmode="numeric" required
+                   autocomplete="off">
+        </div>
+        <div class="bidang">
+            <label for="tipe">Tipe kamar</label>
+            <select id="tipe" name="tipe" required>
+                {% for tipe in daftar_tipe %}<option>{{ tipe }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="bidang">
+            <label for="harga_per_bulan">Harga per bulan (Rp)</label>
+            <input id="harga_per_bulan" type="number" name="harga_per_bulan" min="1"
+                   inputmode="numeric" required>
+        </div>
+        <button type="submit" class="tombol">Tambah kamar</button>
+    </form>
+</section>
+
+<section class="kartu" aria-labelledby="judul-daftar-kamar">
+    <div class="judul-halaman">
+        <div>
+            <h2 id="judul-daftar-kamar">Daftar kamar</h2>
+            <p class="teks-bantu">Ubah rincian kamar atau hapus kamar yang belum memiliki riwayat sewa.</p>
+        </div>
+        <span class="jumlah-data">{{ daftar_kamar|length }} kamar</span>
+    </div>
+
+    <div class="tabel-responsif" role="region" aria-label="Daftar kamar" tabindex="0">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Nomor</th>
+                    <th scope="col">Tipe</th>
+                    <th scope="col">Fasilitas</th>
+                    <th scope="col" class="angka">Harga / bulan</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for k in daftar_kamar %}
+                <tr class="baris-data">
+                    <th scope="row">{{ k.nomor_kamar }}</th>
+                    <td data-label="Tipe">{{ k.tipe }}</td>
+                    <td data-label="Fasilitas">{{ k.fasilitas()|join(", ") }}</td>
+                    <td data-label="Harga / bulan" class="angka">Rp{{ "{:,}".format(k.harga_per_bulan) }}</td>
+                    <td data-label="Status">
+                        <span class="lencana lencana-{{ k.status }}">{{ "Tersedia" if k.tersedia() else "Disewa" }}</span>
+                    </td>
+                    <td data-label="Aksi" class="aksi">
+                        <div class="aksi-kontrol">
+                            <a class="tombol tombol-kecil tombol-garis"
+                               href="{{ url_for('edit_kamar', nomor_kamar=k.nomor_kamar) }}"
+                               aria-label="Ubah Kamar {{ k.nomor_kamar }}">Ubah</a>
+                            {{ tombol_hapus(
+                                url_for('hapus_kamar', nomor_kamar=k.nomor_kamar),
+                                "Yakin hapus Kamar " ~ k.nomor_kamar ~ "?",
+                                "Hapus Kamar " ~ k.nomor_kamar
+                            ) }}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="kosong">Belum ada kamar. Tambahkan lewat formulir di atas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

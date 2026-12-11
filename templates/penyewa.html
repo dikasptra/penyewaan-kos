@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tombol_hapus %}
+
+{% block judul %}Penyewa | Sistem Penyewaan Kos{% endblock %}
+
+{% block konten %}
+<div class="judul-halaman">
+    <div>
+        <p class="label-bagian">ALUR 2 DARI 4</p>
+        <h1>Kelola penyewa</h1>
+        <p class="pengantar">Daftarkan penyewa sebelum membuat transaksi sewa.</p>
+    </div>
+</div>
+
+<section class="kartu" aria-labelledby="judul-tambah-penyewa">
+    <h2 id="judul-tambah-penyewa">Tambah penyewa</h2>
+    <form action="{{ url_for('input_penyewa') }}" method="post" class="form-grid">
+        <div class="bidang">
+            <label for="id_penyewa">ID penyewa</label>
+            <input id="id_penyewa" type="text" name="id_penyewa" pattern="[Pp][0-9]+"
+                   title="ID penyewa harus diawali huruf P dan diikuti angka."
+                   required autocomplete="off" aria-describedby="bantuan-id-penyewa">
+            <small id="bantuan-id-penyewa">Kode unik, contoh: P001</small>
+        </div>
+        <div class="bidang">
+            <label for="nama">Nama lengkap</label>
+            <input id="nama" type="text" name="nama" pattern="[^0-9]*"
+                   title="Nama wajib diisi dan tidak boleh mengandung angka."
+                   required autocomplete="name">
+        </div>
+        <div class="bidang">
+            <label for="no_telepon">No. telepon</label>
+            <input id="no_telepon" type="tel" name="no_telepon"
+                   maxlength="25"
+                   inputmode="tel" required autocomplete="tel"
+                   aria-describedby="bantuan-no-telepon"
+                   placeholder="+1 415 555 2671">
+            <small id="bantuan-no-telepon">Gunakan tanda + dan kode negara, misalnya +1 atau +62.</small>
+        </div>
+        <button type="submit" class="tombol">Simpan penyewa</button>
+    </form>
+</section>
+
+<section class="kartu" aria-labelledby="judul-daftar-penyewa">
+    <div class="judul-halaman">
+        <div>
+            <h2 id="judul-daftar-penyewa">Daftar penyewa</h2>
+            <p class="teks-bantu">Perbarui informasi atau lihat penyewa yang sudah terdaftar.</p>
+        </div>
+        <span class="jumlah-data">{{ daftar_penyewa|length }} penyewa</span>
+    </div>
+
+    <div class="tabel-responsif" role="region" aria-label="Daftar penyewa" tabindex="0">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Nama</th>
+                    <th scope="col">No. telepon</th>
+                    <th scope="col">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in daftar_penyewa %}
+                <tr class="baris-data">
+                    <th scope="row">{{ p.id_penyewa }}</th>
+                    <td data-label="Nama">{{ p.nama }}</td>
+                    <td data-label="No. telepon">{{ p.no_telepon }}</td>
+                    <td data-label="Aksi" class="aksi">
+                        <div class="aksi-kontrol">
+                            <a class="tombol tombol-kecil tombol-garis"
+                               href="{{ url_for('edit_penyewa', id_penyewa=p.id_penyewa) }}"
+                               aria-label="Ubah data {{ p.nama }}">Ubah</a>
+                            {{ tombol_hapus(
+                                url_for('hapus_penyewa', id_penyewa=p.id_penyewa),
+                                "Yakin hapus penyewa " ~ p.nama ~ "?",
+                                "Hapus penyewa " ~ p.nama
+                            ) }}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="kosong">Belum ada penyewa. Tambahkan lewat formulir di atas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,10 +1,15 @@
 {% extends "base.html" %}
 {% block judul %}Ubah Kamar {{ kamar.nomor_kamar }}{% endblock %}
 {% block konten %}
-<p><a href="{{ url_for('index') }}#kamar">← Kembali ke daftar kamar</a></p>
-<h1>Ubah Kamar {{ kamar.nomor_kamar }}</h1>
+<div class="judul-halaman">
+    <div>
+        <a class="tautan-kembali" href="{{ url_for('kamar_page') }}">Kembali ke daftar kamar</a>
+        <h1>Ubah kamar {{ kamar.nomor_kamar }}</h1>
+        <p class="pengantar">Perbarui tipe atau harga kamar.</p>
+    </div>
+</div>
 
-<section class="kartu">
+<section class="kartu" aria-label="Formulir ubah kamar">
     <form method="post" class="form-grid">
         <div class="bidang">
             <label for="tipe">Tipe kamar</label>
@@ -19,7 +24,7 @@
         </div>
         <div class="baris-tombol">
             <button type="submit" class="tombol">Simpan perubahan</button>
-            <a class="tombol tombol-garis" href="{{ url_for('index') }}#kamar">Batal</a>
+            <a class="tombol tombol-garis" href="{{ url_for('kamar_page') }}">Batal</a>
         </div>
     </form>
 </section>

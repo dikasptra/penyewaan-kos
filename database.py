@@ -50,6 +50,24 @@ def buat_tabel():
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sewa_id_penyewa ON sewa(id_penyewa)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sewa_nomor_kamar ON sewa(nomor_kamar)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pembayaran_id_sewa ON pembayaran(id_sewa)")
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS pembayaran_tidak_boleh_dihapus
+        BEFORE DELETE ON pembayaran
+        BEGIN
+            SELECT RAISE(ABORT, 'Riwayat pembayaran tidak dapat dihapus.');
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS sewa_dengan_pembayaran_tidak_boleh_dihapus
+        BEFORE DELETE ON sewa
+        WHEN EXISTS (
+            SELECT 1 FROM pembayaran
+            WHERE pembayaran.id_sewa = OLD.id_sewa
+        )
+        BEGIN
+            SELECT RAISE(ABORT, 'Sewa dengan riwayat pembayaran tidak dapat dihapus.');
+        END
+    """)
 
     jumlah_kamar = conn.execute("SELECT COUNT(*) FROM kamar").fetchone()[0]
     if jumlah_kamar == 0:
@@ -148,7 +166,9 @@ def kamar_punya_sewa(nomor_kamar):
     return jumlah > 0
 
 def buat_objek_penyewa(row):
-    return Penyewa(row["id_penyewa"], row["nama"], row["no_telepon"])
+    return Penyewa.dari_penyimpanan(
+        row["id_penyewa"], row["nama"], row["no_telepon"]
+    )
 
 def ambil_semua_penyewa():
     conn = koneksi()
@@ -158,7 +178,10 @@ def ambil_semua_penyewa():
 
 def cari_penyewa(id_penyewa):
     conn = koneksi()
-    row = conn.execute("SELECT * FROM penyewa WHERE id_penyewa = ?", (id_penyewa,)).fetchone()
+    row = conn.execute(
+        "SELECT * FROM penyewa WHERE id_penyewa = ? COLLATE NOCASE",
+        (id_penyewa,),
+    ).fetchone()
     conn.close()
     if row is None:
         return None
@@ -167,16 +190,25 @@ def cari_penyewa(id_penyewa):
 def simpan_penyewa(penyewa):
     conn = koneksi()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        sudah_ada = conn.execute(
+            "SELECT 1 FROM penyewa WHERE id_penyewa = ? COLLATE NOCASE",
+            (penyewa.id_penyewa,),
+        ).fetchone()
+        if sudah_ada:
+            conn.rollback()
+            return False
         conn.execute(
             "INSERT INTO penyewa VALUES (?, ?, ?)",
             (penyewa.id_penyewa, penyewa.nama, penyewa.no_telepon)
         )
         conn.commit()
-        berhasil = True
     except sqlite3.IntegrityError:
-        berhasil = False
-    conn.close()
-    return berhasil
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+    return True
 
 def update_penyewa(penyewa):
     conn = koneksi()
@@ -223,7 +255,9 @@ SEWA_SELECT = """
 """
 
 def buat_objek_sewa(row):
-    penyewa = Penyewa(row["id_penyewa"], row["nama_penyewa"], row["telepon_penyewa"])
+    penyewa = Penyewa.dari_penyimpanan(
+        row["id_penyewa"], row["nama_penyewa"], row["telepon_penyewa"]
+    )
     kamar = buat_kamar(
         row["tipe_kamar"],
         row["nomor_kamar"],
@@ -357,9 +391,17 @@ def hapus_sewa(id_sewa):
     conn = koneksi()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        conn.execute("DELETE FROM pembayaran WHERE id_sewa = ?", (id_sewa,))
         cursor = conn.execute(
-            "DELETE FROM sewa WHERE id_sewa = ? AND aktif = 0", (id_sewa,)
+            """
+            DELETE FROM sewa
+            WHERE id_sewa = ?
+              AND aktif = 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM pembayaran
+                  WHERE pembayaran.id_sewa = sewa.id_sewa
+              )
+            """,
+            (id_sewa,),
         )
         if cursor.rowcount != 1:
             conn.rollback()
@@ -411,9 +453,48 @@ def ambil_halaman_pembayaran(batas, offset):
         (batas, offset)
     )
 
+def ambil_grup_pembayaran_halaman(batas, offset):
+    conn = koneksi()
+    rows = conn.execute(
+        """
+        SELECT id_sewa
+        FROM pembayaran
+        GROUP BY id_sewa
+        ORDER BY MAX(id_pembayaran) DESC
+        LIMIT ? OFFSET ?
+        """,
+        (batas, offset),
+    ).fetchall()
+    conn.close()
+    id_sewa = [row["id_sewa"] for row in rows]
+    if not id_sewa:
+        return []
+
+    placeholders = ", ".join("?" for _ in id_sewa)
+    pembayaran = _ambil_pembayaran(
+        PEMBAYARAN_SELECT
+        + f" WHERE pembayaran.id_sewa IN ({placeholders})"
+        + " ORDER BY pembayaran.id_pembayaran DESC",
+        id_sewa,
+    )
+    pembayaran_per_sewa = {}
+    for transaksi in pembayaran:
+        pembayaran_per_sewa.setdefault(transaksi.sewa.id_sewa, []).append(
+            transaksi
+        )
+    return [pembayaran_per_sewa[sewa_id] for sewa_id in id_sewa]
+
 def jumlah_pembayaran():
     conn = koneksi()
     jumlah = conn.execute("SELECT COUNT(*) FROM pembayaran").fetchone()[0]
+    conn.close()
+    return jumlah
+
+def jumlah_grup_pembayaran():
+    conn = koneksi()
+    jumlah = conn.execute(
+        "SELECT COUNT(DISTINCT id_sewa) FROM pembayaran"
+    ).fetchone()[0]
     conn.close()
     return jumlah
 
@@ -476,15 +557,6 @@ def simpan_pembayaran_jika_tagihan_cukup(pembayaran):
         raise
     finally:
         conn.close()
-
-def hapus_pembayaran(id_pembayaran):
-    conn = koneksi()
-    cursor = conn.execute(
-        "DELETE FROM pembayaran WHERE id_pembayaran = ?", (id_pembayaran,)
-    )
-    conn.commit()
-    conn.close()
-    return cursor.rowcount > 0
 
 class KamarRepo:
     def ambil_semua(self):
@@ -556,20 +628,23 @@ class PembayaranRepo:
     def ambil_semua(self):
         return ambil_semua_pembayaran()
 
+    def ambil_grup_halaman(self, batas, offset):
+        return ambil_grup_pembayaran_halaman(batas, offset)
+
     def ambil_halaman(self, batas, offset):
         return ambil_halaman_pembayaran(batas, offset)
 
     def jumlah(self):
         return jumlah_pembayaran()
 
+    def jumlah_grup(self):
+        return jumlah_grup_pembayaran()
+
     def cari(self, id_pembayaran):
         return cari_pembayaran(id_pembayaran)
 
     def simpan_jika_tagihan_cukup(self, pembayaran):
         return simpan_pembayaran_jika_tagihan_cukup(pembayaran)
-
-    def hapus(self, id_pembayaran):
-        return hapus_pembayaran(id_pembayaran)
 
     def total_untuk_sewa(self, id_sewa):
         return total_pembayaran(id_sewa)
