@@ -205,12 +205,22 @@ def sewa_page():
         jumlah_sewa, request.args.get("page", 1, type=int)
     )
     daftar_kamar = repositories.kamar.ambil_semua()
+    daftar_penyewa = repositories.penyewa.ambil_semua()
+    id_penyewa_aktif = {
+        sewa.penyewa.id_penyewa.casefold()
+        for sewa in repositories.sewa.ambil_aktif()
+    }
     daftar_sewa = repositories.sewa.ambil_halaman(
         BATAS_RIWAYAT, (halaman - 1) * BATAS_RIWAYAT
     )
     return render_template(
         "sewa.html",
-        daftar_penyewa=repositories.penyewa.ambil_semua(),
+        daftar_penyewa=daftar_penyewa,
+        daftar_penyewa_bisa_sewa=[
+            penyewa
+            for penyewa in daftar_penyewa
+            if penyewa.id_penyewa.casefold() not in id_penyewa_aktif
+        ],
         kamar_kosong=[
             kamar for kamar in daftar_kamar if kamar.status == "tersedia"
         ],

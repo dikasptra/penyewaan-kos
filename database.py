@@ -318,11 +318,20 @@ def simpan_sewa(sewa):
               )
               AND NOT EXISTS (
                   SELECT 1 FROM sewa
+                  WHERE sewa.id_penyewa = ? COLLATE NOCASE
+                    AND sewa.aktif = 1
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM sewa
                   WHERE sewa.nomor_kamar = kamar.nomor_kamar
                     AND sewa.aktif = 1
               )
             """,
-            (sewa.kamar.nomor_kamar, sewa.penyewa.id_penyewa),
+            (
+                sewa.kamar.nomor_kamar,
+                sewa.penyewa.id_penyewa,
+                sewa.penyewa.id_penyewa,
+            ),
         )
         if kamar_cursor.rowcount != 1:
             conn.rollback()

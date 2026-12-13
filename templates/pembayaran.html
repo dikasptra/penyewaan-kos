@@ -20,7 +20,7 @@
             <label for="id_sewa">Sewa yang dibayar</label>
             <select id="id_sewa" name="id_sewa" required>
                 {% for s in daftar_sewa_aktif %}
-                <option value="{{ s.id_sewa }}">
+                <option value="{{ s.id_sewa }}" data-sisa="{{ sisa_tagihan[s.id_sewa] }}">
                     {{ s.penyewa.nama }} · Kamar {{ s.kamar.nomor_kamar }}
                     (Sisa tagihan: Rp{{ "{:,}".format(sisa_tagihan[s.id_sewa]) }})
                 </option>
@@ -30,7 +30,9 @@
         <div class="bidang">
             <label for="jumlah">Jumlah dibayar (Rp)</label>
             <input id="jumlah" type="number" name="jumlah" min="1"
-                   inputmode="numeric" required>
+                   max="{{ sisa_tagihan[daftar_sewa_aktif[0].id_sewa] }}"
+                   inputmode="numeric" placeholder="Rekomendasi: Rp{{ '{:,}'.format(sisa_tagihan[daftar_sewa_aktif[0].id_sewa]) }}"
+                   required>
         </div>
         <div class="bidang">
             <label for="tanggal_bayar">Tanggal bayar</label>
@@ -125,4 +127,21 @@
         'Navigasi riwayat pembayaran'
     ) }}
 </section>
+
+<script>
+    const sewaSelect = document.getElementById('id_sewa');
+    const jumlahPembayaran = document.getElementById('jumlah');
+
+    function perbaruiBatasPembayaran() {
+        const sisaTagihan = Number(
+            sewaSelect.options[sewaSelect.selectedIndex].dataset.sisa
+        );
+        jumlahPembayaran.max = sisaTagihan;
+        jumlahPembayaran.placeholder =
+            'Rekomendasi: Rp' + sisaTagihan.toLocaleString('id-ID');
+    }
+
+    sewaSelect.addEventListener('change', perbaruiBatasPembayaran);
+    perbaruiBatasPembayaran();
+</script>
 {% endblock %}

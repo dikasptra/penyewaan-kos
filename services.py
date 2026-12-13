@@ -152,6 +152,12 @@ class SewaService:
         self._sewa = repositori.sewa
         self._pembayaran = repositori.pembayaran
 
+    def _penyewa_sedang_menyewa(self, id_penyewa: str) -> bool:
+        return any(
+            sewa.penyewa.id_penyewa.casefold() == id_penyewa.casefold()
+            for sewa in self._sewa.ambil_aktif()
+        )
+
     def buat(
         self,
         id_penyewa: str,
@@ -174,6 +180,10 @@ class SewaService:
             raise AturanBisnisError(
                 f"Penyewa dengan ID '{id_penyewa}' tidak ditemukan."
             )
+        if self._penyewa_sedang_menyewa(penyewa.id_penyewa):
+            raise AturanBisnisError(
+                f"{penyewa.nama} sudah memiliki sewa yang masih aktif."
+            )
         kamar = self._kamar.cari(nomor_kamar)
         if kamar is None:
             raise AturanBisnisError(
@@ -187,6 +197,10 @@ class SewaService:
         if not sewa.proses_sewa():
             raise AturanBisnisError(f"Maaf, Kamar {nomor_kamar} tidak tersedia.")
         if not self._sewa.simpan(sewa):
+            if self._penyewa_sedang_menyewa(penyewa.id_penyewa):
+                raise AturanBisnisError(
+                    f"{penyewa.nama} sudah memiliki sewa yang masih aktif."
+                )
             raise AturanBisnisError(
                 f"Maaf, Kamar {nomor_kamar} baru saja disewa. Muat ulang halaman."
             )
